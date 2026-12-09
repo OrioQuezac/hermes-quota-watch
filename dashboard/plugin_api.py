@@ -58,12 +58,14 @@ _FALLBACK_LABELS = {
     "opencode-go": "OpenCode Go",
     "lmstudio": "LM Studio",
     "custom": "Custom endpoint",
+    "claude-subscription-directsdk-experimental": "Claude Code (subscription)",
 }
 
 # Providers whose subscription quota can be read live.
 _QUOTA_CAPABLE = frozenset({
     "anthropic", "openai-codex", "openrouter", "nous", "copilot",
     "opencode-go", "opencode-zen", "zai", "kimi-coding", "minimax", "deepseek",
+    "claude-subscription-directsdk-experimental",
 })
 
 _ENV_HINTS = {
@@ -613,6 +615,8 @@ _PROBES: dict[str, Callable[[], dict[str, Any]]] = {
     "kimi-coding": _probe_kimi,
     "minimax": _probe_minimax,
     "deepseek": _probe_deepseek,
+    "claude-subscription-directsdk-experimental": lambda: _probe_standard(
+        "claude-subscription-directsdk-experimental"),
 }
 
 
