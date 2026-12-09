@@ -95,24 +95,23 @@ _ENV_HINTS = {
 
 
 def _run_in_home(home: Optional[Path], fn: Callable[[], Any]) -> Any:
-    """Run ``fn`` with ``home`` bound as this thread's Hermes home.
+    """Run ``fn`` with ``home``'s whole profile scope (home + secrets) bound.
 
-    The override lives in a ContextVar, so it is thread-local: a request can
-    resolve another profile's credentials/state without disturbing the server's
-    own profile (and ThreadPoolExecutor workers do NOT inherit the caller's
-    context, so every worker binds it itself).
+    Binding the full scope, not just the home override, is what lets secret
+    lookups work on a multiplexing gateway (``gateway.multiplex_profiles``),
+    where they fail closed without a bound scope. ``home=None`` means the
+    server's own profile. The scope lives in ContextVars, so it is
+    thread-local: a request can resolve another profile's credentials/state
+    without disturbing the server's own profile (and ThreadPoolExecutor
+    workers do NOT inherit the caller's context, so every worker binds it
+    itself).
     """
-    if home is None:
-        return fn()
     try:
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from agent.runtime_scope import bind_profile_scope
     except Exception:  # noqa: BLE001
         return fn()
-    token = set_hermes_home_override(home)
-    try:
+    with bind_profile_scope(home or _server_home()):
         return fn()
-    finally:
-        reset_hermes_home_override(token)
 
 
 def _server_home() -> Path:
