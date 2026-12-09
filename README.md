@@ -70,6 +70,8 @@ Honest limits:
   to a plugin's own backend.
 - Credential lookup uses the profile's own home first and falls back to the server
   process environment (exactly how Hermes itself resolves them for that profile).
+- Probes bind the selected profile's secret scope, so they also work when the Webapp is
+  served by a multiplexing gateway (`gateway.multiplex_profiles: true`).
 
 ## Hiding providers
 
