@@ -2,7 +2,7 @@
 
 Live **subscription quota** for every AI provider Hermes can route to, inside the Hermes
 desktop: a page (sidebar → *AI usage*), a status-bar chip (AUTO: the worst remaining
-window across providers; or a pinned provider's first, i.e. session, window), and a per-profile picker.
+window across providers; or a pinned provider's first window (the session window for Claude/Codex)), and a per-profile picker.
 
 Scope is deliberately narrow: **quota windows only** — provider, plan, window name,
 % remaining, reset countdown. No token counting, no cost estimates, no period filters.

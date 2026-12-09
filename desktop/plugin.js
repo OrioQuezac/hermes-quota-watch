@@ -56,8 +56,8 @@ const $profile = atom('')
 
 // Which provider the status-bar chip watches. Empty = AUTO: the worst remaining
 // window across every visible provider (the historical default). A provider id
-// pins the chip to that provider's first window (its session window, the
-// backend lists it first); the page writes it.
+// pins the chip to that provider's first window with a numeric value, which is
+// the session window for Claude and Codex (backend order); the page writes it.
 const CHIP_KEY = 'chip-provider-v1'
 const AUTO_CHIP = 'auto'
 const $chipProvider = atom('')
@@ -343,7 +343,8 @@ function ProfilePicker({ profiles, value, onSelect }) {
 
 /** Picks which provider the status-bar chip watches. AUTO_CHIP keeps the
  *  historical behaviour (worst window across all visible providers); a pinned
- *  provider shows its first (session) window; hidden providers aren't offered because the chip skips them either way. */
+ *  provider shows its first window (the session window for Claude/Codex);
+ *  hidden providers aren't offered because the chip skips them either way. */
 function ChipPicker({ providers, value, onSelect }) {
   return jsxs(Select, {
     value: value || AUTO_CHIP,
@@ -541,10 +542,10 @@ function UsageChip() {
   // instead of blanking the chip.
   const visible = (data?.providers || []).filter(provider => !(hiddenIds || []).includes(provider.id))
   const pinned = pinnedId ? visible.find(provider => provider.id === pinnedId) : null
-  const worst = (pinned ? firstWindowOf(pinned) : null) || worstRemaining(data, hiddenIds)
-  const tone = toneFor(worst ? worst.remaining : null)
-  const detail = worst
-    ? [worst.provider, worst.window ? `${worst.window} window` : null, resetLabel(worst.reset_at)]
+  const shown = (pinned ? firstWindowOf(pinned) : null) || worstRemaining(data, hiddenIds)
+  const tone = toneFor(shown ? shown.remaining : null)
+  const detail = shown
+    ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at)]
         .filter(Boolean)
         .join(' · ')
     : 'AI usage'
@@ -573,7 +574,7 @@ function UsageChip() {
                   : 'var(--ui-text-quaternary)'
           }
         }),
-        jsx('span', { children: worst ? `${pct(worst.remaining)} · ${worst.provider}` : data ? 'AI usage' : 'AI usage…' })
+        jsx('span', { children: shown ? `${pct(shown.remaining)} · ${shown.provider}` : data ? 'AI usage' : 'AI usage…' })
       ]
     })
   })
