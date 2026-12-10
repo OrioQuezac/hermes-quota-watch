@@ -1,12 +1,12 @@
 /**
- * AI Usage Tracker — live subscription quota for every AI provider Hermes can
+ * Quota Watch — live subscription quota for every AI provider Hermes can
  * route to, per profile, in the Hermes desktop.
  *
  * Scope (deliberately narrow): subscription quota windows only — provider,
  * plan, window, % remaining, reset countdown. No token counting, no cost
  * estimates, no time-window filters.
  *
- * Backend: ~/.hermes/plugins/ai-usage-tracker/dashboard/plugin_api.py
+ * Backend: ~/.hermes/plugins/quota-watch/dashboard/plugin_api.py
  * Read-only. No secrets ever reach the UI.
  */
 import {
@@ -36,8 +36,8 @@ import {
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useState } from 'react'
 
-const ID = 'ai-usage-tracker'
-const ROUTE = '/ai-usage'
+const ID = 'quota-watch'
+const ROUTE = '/quota-watch'
 const REFRESH_PAGE_MS = 120_000
 const REFRESH_CHIP_MS = 300_000
 
@@ -106,21 +106,52 @@ function selectProfile(name) {
 
 // ---------------------------------------------------------------- formatters
 
-function fmtIst(iso) {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
+// Timestamps render in the profile's Hermes timezone (the backend's `timezone`
+// field), never a hardcoded one. An empty/missing zone means "this machine's own
+// zone", which is what a browser left to its defaults already gives us.
+const _stampFormats = new Map()
+
+function stampFormat(tz) {
+  const key = typeof tz === 'string' ? tz.trim() : ''
+  const cached = _stampFormats.get(key)
+  if (cached) return cached
+  const options = {
     day: '2-digit',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: true
-  })
+    hour12: true,
+    timeZoneName: 'short'
+  }
+  let formatter
+  try {
+    formatter = new Intl.DateTimeFormat(undefined, key ? { ...options, timeZone: key } : options)
+  } catch {
+    // A stale or unsupported IANA name must not sink the page — use the local zone.
+    formatter = new Intl.DateTimeFormat(undefined, options)
+  }
+  _stampFormats.set(key, formatter)
+  return formatter
 }
 
-function resetLabel(iso) {
+/** `08 Nov, 02:49 pm AEDT` — the locale's own date/time order plus the zone
+ *  abbreviation, so the label never claims a zone it isn't showing. */
+function fmtWhen(iso, tz) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const parts = stampFormat(tz).formatToParts(d)
+  const zone = parts.find(part => part.type === 'timeZoneName')?.value || ''
+  const stamp = parts
+    .filter(part => part.type !== 'timeZoneName')
+    .map(part => part.value)
+    .join('')
+    .trim()
+    .replace(/[,\s]+$/, '')
+  return zone ? `${stamp} ${zone}` : stamp
+}
+
+function resetLabel(iso, tz) {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
@@ -130,7 +161,7 @@ function resetLabel(iso) {
   const hours = Math.floor((seconds % 86_400) / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   const rel = days ? `in ${days}d ${hours}h` : hours ? `in ${hours}h ${minutes}m` : `in ${minutes}m`
-  return `resets ${rel} · ${fmtIst(iso)} IST`
+  return `resets ${rel} · ${fmtWhen(iso, tz)}`
 }
 
 function pct(value) {
@@ -213,7 +244,7 @@ function usagePath(profile, refresh) {
 
 function useUsage(profile, intervalMs) {
   return useQuery({
-    queryKey: ['ai-usage-tracker', 'usage', profile || 'server'],
+    queryKey: ['quota-watch', 'usage', profile || 'server'],
     queryFn: () => {
       const refresh = pendingRefresh
       pendingRefresh = false
@@ -224,14 +255,17 @@ function useUsage(profile, intervalMs) {
     refetchOnWindowFocus: true,
     staleTime: 30_000,
     retry: 1,
-    // Switching profile must never blank the page or drop the picker.
-    placeholderData: previous => previous
+    // Keep the last data across a refetch of the SAME profile; after a profile switch show the
+    // loading state rather than the previous profile's quota under the new name (TanStack v5
+    // passes the previous query as the second argument).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey?.[2] === (profile || 'server') ? previous : undefined
   })
 }
 
 // ---------------------------------------------------------------- components
 
-function QuotaBar({ window }) {
+function QuotaBar({ window, tz }) {
   const remaining = window.remaining_percent
   if (remaining === null || remaining === undefined) {
     return jsxs('div', {
@@ -255,8 +289,8 @@ function QuotaBar({ window }) {
             children: `${pct(remaining)} left`
           }),
           window.detail ? jsx('span', { className: 'text-(--ui-text-quaternary)', children: window.detail }) : null,
-          resetLabel(window.reset_at)
-            ? jsx('span', { className: 'text-(--ui-text-quaternary)', children: resetLabel(window.reset_at) })
+          resetLabel(window.reset_at, tz)
+            ? jsx('span', { className: 'text-(--ui-text-quaternary)', children: resetLabel(window.reset_at, tz) })
             : null,
           tone === 'bad' || tone === 'warn'
             ? jsx(Badge, { variant: tone === 'bad' ? 'destructive' : 'warn', size: 'xs', children: tone === 'bad' ? 'low' : 'watch' })
@@ -275,7 +309,7 @@ function QuotaBar({ window }) {
   })
 }
 
-function ProviderCard({ provider, isHidden }) {
+function ProviderCard({ provider, isHidden, tz }) {
   const status = statusOf(provider)
   const windows = provider.quota?.windows || []
   const details = provider.quota?.details || []
@@ -312,7 +346,7 @@ function ProviderCard({ provider, isHidden }) {
           })
         ]
       }),
-      windows.map((window, index) => jsx(QuotaBar, { window }, index)),
+      windows.map((window, index) => jsx(QuotaBar, { window, tz }, index)),
       !provider.quota?.available && provider.quota?.unavailable_reason
         ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', children: provider.quota.unavailable_reason })
         : null,
@@ -375,7 +409,11 @@ function PageHeader({ profiles, profile, setProfile, chipProviders, chipProvider
   return jsxs('div', {
     className: 'flex flex-wrap items-center gap-2',
     children: [
-      jsx('span', { className: 'text-sm font-medium', children: 'AI usage' }),
+      jsx('span', { className: 'text-sm font-medium', children: 'Quota Watch' }),
+      jsx('span', {
+        className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+        children: 'AI subscription quota'
+      }),
       jsx('span', {
         className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
         children: meta || ''
@@ -430,6 +468,7 @@ function UsagePage() {
 
   const chipProvider = useValue($chipProvider)
   const profiles = data?.profiles || []
+  const tz = data?.timezone || ''
   const shownProfile = selected || data?.profile || ''
   const header = jsx(PageHeader, {
     profiles,
@@ -443,7 +482,7 @@ function UsagePage() {
     hiddenCount: hiddenIds.length,
     showHidden,
     setShowHidden,
-    meta: data ? `fetched ${fmtIst(data.generated_at)} IST · probed in ${data.probe_seconds}s` : null
+    meta: data ? `fetched ${fmtWhen(data.generated_at, tz)} · probed in ${data.probe_seconds}s` : null
   })
 
   // The header (profile picker + refresh) renders in EVERY state.
@@ -454,7 +493,7 @@ function UsagePage() {
         header,
         jsx(ErrorState, {
           title: 'Could not load usage',
-          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable ai-usage-tracker, then relaunch the app).`,
+          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable quota-watch, then relaunch the app).`,
           children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
         })
       ]
@@ -508,9 +547,9 @@ function UsagePage() {
         jsxs('div', {
           className: 'flex flex-col gap-2',
           children: [
-            visible.map((provider, index) => jsx(ProviderCard, { provider }, index)),
+            visible.map((provider, index) => jsx(ProviderCard, { provider, tz }, index)),
             showHidden
-              ? hiddenProviders.map((provider, index) => jsx(ProviderCard, { provider, isHidden: true }, `hidden-${index}`))
+              ? hiddenProviders.map((provider, index) => jsx(ProviderCard, { provider, isHidden: true, tz }, `hidden-${index}`))
               : null,
             visible.length === 0
               ? jsx(EmptyState, {
@@ -535,25 +574,34 @@ function UsageChip() {
   const hiddenIds = useValue($hidden)
   const selected = useValue($profile)
   const pinnedId = useValue($chipProvider)
-  const { data } = useUsage(selected, REFRESH_CHIP_MS)
+  const { data, error } = useUsage(selected, REFRESH_CHIP_MS)
 
   // A pin only wins while it resolves to a visible provider with a numeric
   // window; hidden, absent for this profile, or quota-less falls back to AUTO
   // instead of blanking the chip.
   const visible = (data?.providers || []).filter(provider => !(hiddenIds || []).includes(provider.id))
   const pinned = pinnedId ? visible.find(provider => provider.id === pinnedId) : null
-  const shown = (pinned ? firstWindowOf(pinned) : null) || worstRemaining(data, hiddenIds)
-  const tone = toneFor(shown ? shown.remaining : null)
-  const detail = shown
-    ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at)]
+  const pinnedWindow = pinned ? firstWindowOf(pinned) : null
+  const shown = pinnedWindow || worstRemaining(data, hiddenIds)
+  // React Query retains the last successful data after a failed refetch. Keep
+  // that value useful, but do not present it as a current quota reading.
+  const tone = toneFor(!error && shown ? shown.remaining : null)
+  const quotaDetail = shown
+    ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at, data?.timezone)]
         .filter(Boolean)
         .join(' · ')
-    : 'AI usage'
+    : 'Quota Watch'
+  const detail = error
+    ? `${quotaDetail} · ${shown ? 'stale' : 'unavailable'} — refresh failed`
+    : quotaDetail
+  const label = shown
+    ? `${pct(shown.remaining)} · ${shown.provider}${error ? ' (stale)' : ''}`
+    : error ? 'Quota Watch unavailable' : data ? 'Quota Watch' : 'Quota Watch…'
 
   return jsx('button', {
     type: 'button',
-    title: `${detail}${pinned ? ' (pinned on the AI usage page)' : ''}`,
-    'aria-label': `AI usage: ${detail}`,
+    title: `${detail}${pinnedWindow ? ' (pinned on the Quota Watch page)' : ''}`,
+    'aria-label': `Quota Watch: ${detail}`,
     className: 'px-1.5 text-[0.6875rem] text-(--ui-text-tertiary) hover:text-(--ui-text-secondary)',
     onClick: () => {
       haptic('tap')
@@ -574,7 +622,7 @@ function UsageChip() {
                   : 'var(--ui-text-quaternary)'
           }
         }),
-        jsx('span', { children: shown ? `${pct(shown.remaining)} · ${shown.provider}` : data ? 'AI usage' : 'AI usage…' })
+        jsx('span', { children: label })
       ]
     })
   })
@@ -582,7 +630,7 @@ function UsageChip() {
 
 export default {
   id: ID,
-  name: 'AI Usage Tracker',
+  name: 'Quota Watch',
   register(ctx) {
     rest = ctx.rest
     storage = ctx.storage
@@ -621,7 +669,7 @@ export default {
     ctx.register({
       id: 'nav',
       area: SIDEBAR_NAV_AREA,
-      data: { path: ROUTE, label: 'AI usage', codicon: 'graph' }
+      data: { path: ROUTE, label: 'Quota Watch', codicon: 'graph' }
     })
 
     ctx.register({

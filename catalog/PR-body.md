@@ -1,11 +1,11 @@
-# Catalog submission — `plugin-catalog/ai-usage-tracker.yaml`
+# Catalog submission — `plugin-catalog/quota-watch.yaml`
 
 Adds one entry to the Hermes plugin catalog:
 
 ```yaml
-name: ai-usage-tracker
-repo: https://github.com/lvabarajithan/hermes-ai-usage-tracker
-sha: "f666b46ccce3a5a18c47968745ec3ebc62c1865f"   # v1.0.0
+name: quota-watch
+repo: REPLACE_WITH_PUBLIC_REPO_URL
+sha: "REPLACE_WITH_40_HEX_RELEASE_COMMIT"
 tier: community
 ```
 
@@ -13,7 +13,7 @@ tier: community
 
 Surfaces **live subscription-quota windows** for every AI provider Hermes can route to —
 Codex, Anthropic (OAuth), Nous, OpenRouter, Copilot, OpenCode Go/Zen, Z.AI, Kimi, MiniMax,
-DeepSeek — as a desktop page (sidebar → *AI usage*), a status-bar chip showing the worst
+DeepSeek — as a desktop page (sidebar → *Quota Watch*), a status-bar chip showing the worst
 remaining window, and a per-profile picker.
 
 - **Read-only.** Credentials resolve in-process through Hermes's own resolver and are never
@@ -26,21 +26,21 @@ remaining window, and a per-profile picker.
 
 ## Submission checklist
 
-- [x] Owner-submitted (`lvabarajithan` owns the repo)
-- [x] Public repository
-- [x] Released (tag `v1.0.0` + GitHub release)
+- [x] Owner-submitted (`OrioQuezac` owns the repo)
+- [ ] Public repository
+- [ ] Released (tag `v2.0.0`)
 - [x] Capabilities declared: none — the plugin registers no tools, hooks, or middleware;
       `requires_env: []` (it reads credentials the user already configured in Hermes)
-- [x] `hermes plugins validate` passes
-- [x] `scripts/validate_plugin_catalog.py` passes on the entry
-- [ ] Pin maturity — **blocked until 2026-09-26** (the pinned commit `f666b46` must be
+- [ ] `hermes plugins validate` passes
+- [ ] `scripts/validate_plugin_catalog.py` passes on the entry
+- [ ] Pin maturity — **blocked until the pinned release commit is 2 weeks old** (it must be
       ≥2 weeks old at review time, per the catalog README)
 
 ## Verify locally
 
 ```bash
-hermes plugins install lvabarajithan/hermes-ai-usage-tracker --enable
-hermes plugins validate ~/.hermes/plugins/ai-usage-tracker
+hermes plugins install REPLACE_WITH_PUBLIC_REPO_URL --enable
+hermes plugins validate ~/.hermes/plugins/quota-watch
 ```
 
 Repo layout is a single unified package (agent half + `desktop/plugin.js`, which Electron

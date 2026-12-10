@@ -1,11 +1,33 @@
-# AI Usage Tracker — Hermes desktop plugin
+# Quota Watch
 
-Live **subscription quota** for every AI provider Hermes can route to, inside the Hermes
-desktop: a page (sidebar → *AI usage*), a status-bar chip (AUTO: the worst remaining
-window across providers; or a pinned provider's first window (the session window for Claude/Codex)), and a per-profile picker.
+*Quota Watch shows how much is left on every AI subscription Hermes can route to.*
+
+Quota Watch is a Hermes plugin that shows the live **subscription quota** of every AI provider
+Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip (AUTO: the worst remaining
+window across providers; or a pinned provider's first window — the session window for
+Claude/Codex), and a per-profile picker.
 
 Scope is deliberately narrow: **quota windows only** — provider, plan, window name,
 % remaining, reset countdown. No token counting, no cost estimates, no period filters.
+
+## Origin
+
+Quota Watch is a fork of [lvabarajithan/hermes-ai-usage-tracker](https://github.com/lvabarajithan/hermes-ai-usage-tracker)
+(MIT; the original copyright notice is kept in `LICENSE`). Upstream is no longer maintained,
+so the fork now lives on under its own name. Compared with upstream, Quota Watch adds or changes:
+
+- **Claude Code subscription provider** (`claude-subscription-directsdk-experimental`),
+  read through the provider plugin's `/usage` hook.
+- **Probes bind the profile's secret scope**, so they work on multiplexing gateways
+  (fixes upstream issue #2); the Nous probe keeps that scope in its timeout worker too.
+- **Chip pinned to a provider** shows that provider's first (session) window.
+- **Stale chip** after a failed refresh (upstream PR #7 by Rybi87).
+- **Times in the profile's timezone** instead of a hardcoded IST (upstream PR #5 by DamagedDingo).
+
+Timestamps use the profile's **Hermes timezone**: `HERMES_TIMEZONE` when set (ignored on a
+multiplexing gateway, where only the profile's own setting counts), else `timezone` in that
+profile's `config.yaml`, else the machine's own zone. They carry the
+abbreviation `Intl` reports for that zone (`AEDT`, `GMT+11`, …), never a fixed one.
 
 | Provider | Live quota endpoint |
 | --- | --- |
@@ -29,30 +51,32 @@ browser cookies and are deliberately not attempted.
 ## Install
 
 ```bash
-# from the curated catalog (once merged):
-hermes plugins install ai-usage-tracker --enable
-
-# from this repo directly:
-hermes plugins install <owner>/<repo> --enable
+hermes plugins install <git-url-of-this-repo> --enable
 ```
 
-Or ship an install link in any README/site:
+The package has two halves, and each is enabled in its own place:
 
-```html
-<a href="hermes://plugin/install?repo=<owner>/<repo>&enable=1">Install in Hermes</a>
-```
+- **Python half (backend routes)** — enabled through `plugins.enabled`; `--enable` above does
+  it. Backend routes mount at gateway/web-server start, so **restart the gateway** after
+  every install or update.
+- **Desktop half (page, nav entry, chip)** — switch it on in the **Desktop** column of
+  **Capabilities → Plugins** (in the redesigned app: **Hermes Market → Plugins**). Older
+  *Settings → Plugins* links redirect there. Toggles apply live.
 
-Then enable it **for each profile** you want it in — desktop backends are profile-scoped,
-and a plugin enabled only in the default profile 404s on every other:
+Quota Watch works in the native **Desktop app** and the **Webapp** (`hermes webapp`). It does
+**not** work in the deprecated `hermes dashboard` surface, which does not load desktop plugins.
+
+Backends are profile-scoped: a plugin enabled only in the default profile 404s on every
+other. For each additional profile, link it and enable it:
 
 ```bash
-for p in forge jewel penny smoke teknium; do
-  ln -s ~/.hermes/plugins/ai-usage-tracker ~/.hermes/profiles/$p/plugins/ai-usage-tracker
-  hermes --profile $p plugins enable ai-usage-tracker
+for p in <profile-a> <profile-b>; do
+  ln -s ~/.hermes/plugins/quota-watch ~/.hermes/profiles/$p/plugins/quota-watch
+  hermes --profile $p plugins enable quota-watch
 done
 ```
 
-Relaunch the desktop app after enabling (backend routes mount at web-server start).
+Relaunch the app (or restart the gateway) after enabling.
 
 ## Profiles
 
@@ -78,27 +102,50 @@ Honest limits:
 Each card has a **✕** control. Hidden providers leave the page and are excluded from the
 status-bar chip. The header's **`Hidden N`** toggle reveals them dimmed, with **Unhide all**
 to reset. The list persists through `ctx.storage`
-(`hermes.plugin.ai-usage-tracker.hidden-providers-v1`).
+(`hermes.plugin.quota-watch.hidden-providers-v1`).
 
 ## Layout (one package, both SDKs)
 
 ```
-ai-usage-tracker/
+quota-watch/
 ├── plugin.yaml              # agent half (no tools/hooks — declares nothing by design)
 ├── __init__.py              # register(ctx) no-op; exists so plugins.enabled can gate it
 ├── dashboard/
-│   ├── manifest.json        # { "name": "ai-usage-tracker", "api": "plugin_api.py" }
-│   └── plugin_api.py        # FastAPI router → /api/plugins/ai-usage-tracker/{usage,profiles,health}
+│   ├── manifest.json        # { "name": "quota-watch", "api": "plugin_api.py" }
+│   └── plugin_api.py        # FastAPI router → /api/plugins/quota-watch/{usage,profiles,health}
 └── desktop/
     └── plugin.js            # desktop half; Electron copies it to desktop-plugins/<id>/
 ```
 
 Endpoints: `GET /usage?profile=<name>&refresh=0|1`, `GET /profiles`, `GET /health`.
-Responses are cached in-process for 60s per profile; `refresh=1` bypasses.
+`/usage` also returns `timezone` — the profile's IANA zone name, or `""` for the
+machine's own. Responses are cached in-process for 60s per profile; `refresh=1` bypasses.
 
 ## Privacy
 
-- Read-only. Nothing is written except the plugin's own cache and the two UI prefs.
+- Read-only. Nothing is written except the plugin's own cache and the three UI prefs
+  (`hidden-providers-v1`, `selected-profile-v1`, `chip-provider-v1`).
 - Credentials are resolved in-process and **never serialized**; the wire carries
   `configured: true/false` and a source label only.
 - The only outbound calls are the provider quota endpoints above.
+
+## Failed refreshes
+
+If a status-chip refresh fails, a retained percentage is marked **(stale)** and
+its indicator becomes neutral; the tooltip says the refresh failed. With no
+retained number the chip reads **Quota Watch unavailable**. A later successful
+response clears this. It reports a failed plugin-backend read, not the freshness
+of each upstream provider.
+
+## Desktop rendering tests
+
+With Node.js 20 or later, from the repository root (no npm install):
+
+```bash
+node --experimental-vm-modules --test desktop/plugin.test.mjs
+```
+
+The tests run the registered chip against SDK/React stubs; they contact no provider.
+
+CI runs these tests, plus syntax checks of `desktop/plugin.js`, the Python files and
+`manifest.json`, on every push and pull request (`.github/workflows/ci.yml`).

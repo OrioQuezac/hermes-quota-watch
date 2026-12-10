@@ -1,4 +1,4 @@
-"""AI Usage Tracker backend — mounted at ``/api/plugins/ai-usage-tracker/``.
+"""Quota Watch backend — mounted at ``/api/plugins/quota-watch/``.
 
 Read-only live subscription-quota aggregation, per Hermes profile:
 
@@ -16,6 +16,7 @@ own. Secrets are resolved in-process and never serialized: the wire carries
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import sqlite3
@@ -258,6 +259,21 @@ def _unavailable(reason: str, *, source: str = "") -> dict[str, Any]:
             "windows": [], "details": [], "unavailable_reason": reason, "fetched_at": None}
 
 
+def _describe_error(exc: BaseException) -> str:
+    """Wire-safe cause of a failed probe: the class name, plus the status code for an HTTP error.
+
+    Exception text is free text a transport or plugin chose and may carry an opaque token, so it
+    never goes on the wire. The details are logged here at debug level instead.
+    """
+    log.debug("quota probe failed: %s", type(exc).__name__, exc_info=exc)
+    name = type(exc).__name__
+    if isinstance(exc, (_ProbeAuthError, _ProbeUnsupported)):
+        return str(exc)  # built by this module from a status code / fixed text, never from a transport
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"{name}: HTTP {exc.response.status_code}"
+    return name
+
+
 class _ProbeAuthError(Exception):
     """Credential missing/rejected — reported as an auth reason, never a stack trace."""
 
@@ -331,7 +347,7 @@ def _probe_nous() -> dict[str, Any]:
         return get_nous_portal_account_info(force_fresh=True)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        info = pool.submit(_fetch).result(timeout=_PROBE_TIMEOUT)
+        info = pool.submit(contextvars.copy_context().run, _fetch).result(timeout=_PROBE_TIMEOUT)
     snapshot = build_nous_credits_snapshot(info)
     if snapshot is None:
         return _unavailable("Not signed in to Nous Portal, or the portal returned no subscription data.",
@@ -366,7 +382,7 @@ def _probe_copilot() -> dict[str, Any]:
                                     source="copilot_internal")
             payload = response.json() or {}
     except Exception as exc:  # noqa: BLE001
-        return _unavailable(f"Copilot quota probe failed: {type(exc).__name__}: {exc}", source="copilot_internal")
+        return _unavailable(f"Copilot quota probe failed: {_describe_error(exc)}", source="copilot_internal")
 
     snapshots = payload.get("quota_snapshots") or {}
     reset_at = payload.get("quota_reset_date") or payload.get("limited_user_reset_date")
@@ -409,11 +425,11 @@ def _probe_opencode_go() -> dict[str, Any]:
         payload = _get_json("https://opencode.ai/zen/go/v1/usage",
                             {"Authorization": f"Bearer {key}", "Accept": "application/json"})
     except _ProbeAuthError as exc:  # noqa: BLE001
-        return _unavailable(f"OpenCode Go rejected the API key ({exc}).", source="zen_go_usage")
+        return _unavailable(f"OpenCode Go rejected the API key ({_describe_error(exc)}).", source="zen_go_usage")
     except _ProbeUnsupported as exc:  # noqa: BLE001
-        return _unavailable(f"OpenCode Go quota not available for this account ({exc}).", source="zen_go_usage")
+        return _unavailable(f"OpenCode Go quota not available for this account ({_describe_error(exc)}).", source="zen_go_usage")
     except Exception as exc:  # noqa: BLE001
-        return _unavailable(f"OpenCode Go quota probe failed: {type(exc).__name__}: {exc}", source="zen_go_usage")
+        return _unavailable(f"OpenCode Go quota probe failed: {_describe_error(exc)}", source="zen_go_usage")
     usage = payload.get("usage") or {}
     windows = []
     for field, label in (("rolling", "Rolling (5h)"), ("weekly", "Weekly"), ("monthly", "Monthly")):
@@ -441,7 +457,7 @@ def _probe_opencode_zen() -> dict[str, Any]:
         except _ProbeUnsupported:
             continue
         except _ProbeAuthError as exc:  # noqa: BLE001
-            return _unavailable(f"OpenCode Zen rejected the API key ({exc}).", source="zen_credits")
+            return _unavailable(f"OpenCode Zen rejected the API key ({_describe_error(exc)}).", source="zen_credits")
         except Exception:  # noqa: BLE001
             continue
         data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
@@ -469,11 +485,11 @@ def _probe_zai() -> dict[str, Any]:
         payload = _get_json("https://api.z.ai/api/monitor/usage/quota/limit",
                             {"Authorization": f"Bearer {key}", "Accept": "application/json"})
     except _ProbeAuthError as exc:  # noqa: BLE001
-        return _unavailable(f"Z.AI rejected the API key ({exc}).", source="zai_quota")
+        return _unavailable(f"Z.AI rejected the API key ({_describe_error(exc)}).", source="zai_quota")
     except _ProbeUnsupported as exc:  # noqa: BLE001
-        return _unavailable(f"Z.AI quota not available for this account ({exc}).", source="zai_quota")
+        return _unavailable(f"Z.AI quota not available for this account ({_describe_error(exc)}).", source="zai_quota")
     except Exception as exc:  # noqa: BLE001
-        return _unavailable(f"Z.AI quota probe failed: {type(exc).__name__}: {exc}", source="zai_quota")
+        return _unavailable(f"Z.AI quota probe failed: {_describe_error(exc)}", source="zai_quota")
     windows: list[dict[str, Any]] = []
     for item in payload.get("limits") or []:
         if not isinstance(item, dict):
@@ -512,11 +528,11 @@ def _probe_kimi() -> dict[str, Any]:
         payload = _get_json("https://api.kimi.com/coding/v1/usages",
                             {"Authorization": f"Bearer {key}", "Accept": "application/json"})
     except _ProbeAuthError as exc:  # noqa: BLE001
-        return _unavailable(f"Kimi rejected the API key ({exc}).", source="kimi_usages")
+        return _unavailable(f"Kimi rejected the API key ({_describe_error(exc)}).", source="kimi_usages")
     except _ProbeUnsupported as exc:  # noqa: BLE001
-        return _unavailable(f"Kimi coding plan quota not available for this account ({exc}).", source="kimi_usages")
+        return _unavailable(f"Kimi coding plan quota not available for this account ({_describe_error(exc)}).", source="kimi_usages")
     except Exception as exc:  # noqa: BLE001
-        return _unavailable(f"Kimi quota probe failed: {type(exc).__name__}: {exc}", source="kimi_usages")
+        return _unavailable(f"Kimi quota probe failed: {_describe_error(exc)}", source="kimi_usages")
 
     windows: list[dict[str, Any]] = []
     usage = payload.get("usage") or {}
@@ -555,12 +571,12 @@ def _probe_minimax() -> dict[str, Any]:
             payload = _get_json(url, {"Authorization": f"Bearer {key}", "Accept": "application/json"})
             break
         except _ProbeAuthError as exc:  # noqa: BLE001
-            return _unavailable(f"MiniMax rejected the API key ({exc}).", source="minimax_remains")
+            return _unavailable(f"MiniMax rejected the API key ({_describe_error(exc)}).", source="minimax_remains")
         except _ProbeUnsupported as exc:  # noqa: BLE001
-            return _unavailable(f"MiniMax coding plan quota not available for this account ({exc}).",
+            return _unavailable(f"MiniMax coding plan quota not available for this account ({_describe_error(exc)}).",
                                 source="minimax_remains")
         except Exception as exc:  # noqa: BLE001
-            last_error = f"{type(exc).__name__}: {exc}"
+            last_error = _describe_error(exc)
     if payload is None:
         return _unavailable(f"MiniMax quota probe failed: {last_error}", source="minimax_remains")
 
@@ -591,7 +607,7 @@ def _probe_deepseek() -> dict[str, Any]:
         payload = _get_json("https://api.deepseek.com/user/balance",
                             {"Authorization": f"Bearer {key}", "Accept": "application/json"})
     except Exception as exc:  # noqa: BLE001
-        return _unavailable(f"DeepSeek balance probe failed: {type(exc).__name__}: {exc}", source="deepseek_balance")
+        return _unavailable(f"DeepSeek balance probe failed: {_describe_error(exc)}", source="deepseek_balance")
     details = [f"{info.get('currency') or ''} {info.get('total_balance')} balance".strip()
                for info in payload.get("balance_infos") or []
                if isinstance(info, dict) and info.get("total_balance") is not None]
@@ -655,6 +671,24 @@ def _configured_providers() -> set[str]:
 # --------------------------------------------------------------------------
 
 
+def _timezone_name() -> str:
+    """The active profile's configured IANA timezone, or ``""`` (server-local).
+
+    Hermes already resolves this one way everywhere — ``HERMES_TIMEZONE`` (ignored on a
+    multiplexing gateway, where the env var only holds the default profile's value), then
+    ``timezone`` in the profile's ``config.yaml``, then server-local — so reuse
+    that resolver rather than teaching the UI a second rule. ``""`` is a real
+    answer: it tells the desktop to fall back to the machine's own zone.
+    """
+    try:
+        from hermes_time import get_timezone_name
+
+        return str(get_timezone_name() or "")
+    except Exception:  # noqa: BLE001 - an unreadable clock must not fail the page
+        log.debug("timezone resolution unavailable", exc_info=True)
+    return os.environ.get("HERMES_TIMEZONE", "").strip()
+
+
 def _build_payload(home: Optional[Path], profile_name: Optional[str]) -> dict[str, Any]:
     started = time.time()
     labels = _provider_labels()
@@ -674,8 +708,7 @@ def _build_payload(home: Optional[Path], profile_name: Optional[str]) -> dict[st
                 try:
                     probes[pid] = future.result()
                 except Exception as exc:  # noqa: BLE001 - one probe must never sink the page
-                    log.debug("quota probe failed for %s", pid, exc_info=True)
-                    probes[pid] = _unavailable(f"Probe failed: {type(exc).__name__}: {exc}")
+                    probes[pid] = _unavailable(f"Probe failed: {_describe_error(exc)}")
 
     names = sorted(active | configured, key=lambda pid: labels.get(pid, pid).lower())
     providers = []
@@ -697,6 +730,8 @@ def _build_payload(home: Optional[Path], profile_name: Optional[str]) -> dict[st
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        # IANA name for the timestamps above; "" = let the desktop use its own zone.
+        "timezone": _run_in_home(home, _timezone_name),
         "profile": profile_name,
         "probe_seconds": round(time.time() - started, 2),
         "profiles": _profile_rows(),
@@ -731,14 +766,18 @@ def get_usage(
             payload["cached"] = True
             payload["cache_age_seconds"] = round(now - entry["at"], 1)
             return payload
+    started = time.time()
     payload = _build_payload(home, resolved)
     payload["cached"] = False
     payload["cache_age_seconds"] = 0.0
     with _cache_lock:
-        _cache[key] = {"at": time.time(), "payload": payload}
+        current = _cache.get(key)
+        # A slower build that began before the stored one must not overwrite its fresher data.
+        if current is None or current.get("started", 0.0) <= started:
+            _cache[key] = {"at": time.time(), "started": started, "payload": payload}
     return payload
 
 
 @router.get("/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "plugin": "ai-usage-tracker", "cached_profiles": sorted(_cache)}
+    return {"ok": True, "plugin": "quota-watch", "cached_profiles": sorted(_cache)}
