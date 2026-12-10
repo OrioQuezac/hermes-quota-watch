@@ -144,6 +144,8 @@ machine's own. Responses are cached in-process for 60s per profile; `refresh=1` 
 - Credentials are resolved in-process and **never serialized**; the wire carries
   `configured: true/false` and a source label only.
 - The only outbound calls are the provider quota endpoints above.
+- Outside its own data it reads each profile's `config.yaml` (enabled plugins, timezone) and,
+  read-only, its `state.db` (to flag recently used providers).
 
 ## Failed refreshes
 
