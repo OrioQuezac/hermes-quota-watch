@@ -72,13 +72,13 @@ test('successful chip retains numeric allowance, including a reached limit', asy
 
 test('initial loading keeps its existing label', async () => {
   const harness = await chipHarness({ data: undefined, error: null })
-  assert.equal(labelOf(harness.render()), 'AI usage…')
+  assert.equal(labelOf(harness.render()), 'Leeway…')
 })
 
 test('failed initial read reports unavailable rather than loading indefinitely', async () => {
   const harness = await chipHarness({ data: undefined, error: new Error('offline') })
   const tree = harness.render()
-  assert.equal(labelOf(tree), 'AI usage unavailable')
+  assert.equal(labelOf(tree), 'Leeway unavailable')
   assert.match(tree.props.title, /refresh failed/i)
   assert.match(tree.props['aria-label'], /unavailable/i)
 })
@@ -95,7 +95,7 @@ test('failed refresh labels retained percentages stale in text, tooltip and acce
 test('failed refresh with retained empty data has no fabricated percentage', async () => {
   const harness = await chipHarness({ data: payload(), error: new Error('offline') })
   const tree = harness.render()
-  assert.equal(labelOf(tree), 'AI usage unavailable')
+  assert.equal(labelOf(tree), 'Leeway unavailable')
   assert.doesNotMatch(labelOf(tree), /\d+%/)
   assert.match(tree.props.title, /refresh failed/i)
 })
@@ -123,7 +123,7 @@ test('stale display preserves pin, hidden providers and navigation', async () =>
   assert.equal(labelOf(tree), '80% · Codex (stale)')
   assert.match(tree.props.title, /pinned/i)
   tree.props.onClick()
-  assert.deepEqual(harness.navigations, ['/ai-usage'])
+  assert.deepEqual(harness.navigations, ['/leeway'])
 })
 
 test('a pinned provider shows its first window, not its worst', async () => {

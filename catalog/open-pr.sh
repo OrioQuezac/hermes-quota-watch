@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Readiness report for the ai-usage-tracker catalog PR. Reports only — never opens it.
+# Readiness report for the leeway catalog PR. Reports only — never opens it.
 #
 # The catalog requires the pinned release to be >= 2 weeks old at pin time, so this
 # exists to prove eligibility (and that the staged fork branch is intact) before a
@@ -7,9 +7,9 @@
 set -uo pipefail
 
 UPSTREAM="NousResearch/hermes-agent"
-FORK="lvabarajithan/hermes-agent"
-BRANCH="add-ai-usage-tracker"
-ENTRY_PATH="plugin-catalog/ai-usage-tracker.yaml"
+FORK="REPLACE_WITH_OWNER/hermes-agent"
+BRANCH="add-leeway"
+ENTRY_PATH="plugin-catalog/leeway.yaml"
 PIN_SHA="98010ea3fb2ce037cc5889bc4787e0152da69745"
 PIN_DATE="2026-09-12T17:53:20Z"   # v1.0.1 commit time (UTC)
 
@@ -31,7 +31,7 @@ fi
 
 echo
 echo "== existing PR =="
-if EXISTING=$(gh pr list --repo "$UPSTREAM" --head "lvabarajithan:$BRANCH" --state all \
+if EXISTING=$(gh pr list --repo "$UPSTREAM" --head "REPLACE_WITH_OWNER:$BRANCH" --state all \
       --json url,state --jq '.[] | "\(.state)\t\(.url)"' 2>/dev/null) && [ -n "$EXISTING" ]; then
   echo "$EXISTING"
 else

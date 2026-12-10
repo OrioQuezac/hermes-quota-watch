@@ -1,12 +1,12 @@
 /**
- * AI Usage Tracker — live subscription quota for every AI provider Hermes can
+ * Leeway — live subscription quota for every AI provider Hermes can
  * route to, per profile, in the Hermes desktop.
  *
  * Scope (deliberately narrow): subscription quota windows only — provider,
  * plan, window, % remaining, reset countdown. No token counting, no cost
  * estimates, no time-window filters.
  *
- * Backend: ~/.hermes/plugins/ai-usage-tracker/dashboard/plugin_api.py
+ * Backend: ~/.hermes/plugins/leeway/dashboard/plugin_api.py
  * Read-only. No secrets ever reach the UI.
  */
 import {
@@ -36,8 +36,8 @@ import {
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useState } from 'react'
 
-const ID = 'ai-usage-tracker'
-const ROUTE = '/ai-usage'
+const ID = 'leeway'
+const ROUTE = '/leeway'
 const REFRESH_PAGE_MS = 120_000
 const REFRESH_CHIP_MS = 300_000
 
@@ -244,7 +244,7 @@ function usagePath(profile, refresh) {
 
 function useUsage(profile, intervalMs) {
   return useQuery({
-    queryKey: ['ai-usage-tracker', 'usage', profile || 'server'],
+    queryKey: ['leeway', 'usage', profile || 'server'],
     queryFn: () => {
       const refresh = pendingRefresh
       pendingRefresh = false
@@ -406,7 +406,11 @@ function PageHeader({ profiles, profile, setProfile, chipProviders, chipProvider
   return jsxs('div', {
     className: 'flex flex-wrap items-center gap-2',
     children: [
-      jsx('span', { className: 'text-sm font-medium', children: 'AI usage' }),
+      jsx('span', { className: 'text-sm font-medium', children: 'Leeway' }),
+      jsx('span', {
+        className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+        children: 'AI subscription quota'
+      }),
       jsx('span', {
         className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
         children: meta || ''
@@ -486,7 +490,7 @@ function UsagePage() {
         header,
         jsx(ErrorState, {
           title: 'Could not load usage',
-          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable ai-usage-tracker, then relaunch the app).`,
+          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable leeway, then relaunch the app).`,
           children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
         })
       ]
@@ -582,18 +586,18 @@ function UsageChip() {
     ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at, data?.timezone)]
         .filter(Boolean)
         .join(' · ')
-    : 'AI usage'
+    : 'Leeway'
   const detail = error
     ? `${quotaDetail} · ${shown ? 'stale' : 'unavailable'} — refresh failed`
     : quotaDetail
   const label = shown
     ? `${pct(shown.remaining)} · ${shown.provider}${error ? ' (stale)' : ''}`
-    : error ? 'AI usage unavailable' : data ? 'AI usage' : 'AI usage…'
+    : error ? 'Leeway unavailable' : data ? 'Leeway' : 'Leeway…'
 
   return jsx('button', {
     type: 'button',
-    title: `${detail}${pinned ? ' (pinned on the AI usage page)' : ''}`,
-    'aria-label': `AI usage: ${detail}`,
+    title: `${detail}${pinned ? ' (pinned on the Leeway page)' : ''}`,
+    'aria-label': `Leeway: ${detail}`,
     className: 'px-1.5 text-[0.6875rem] text-(--ui-text-tertiary) hover:text-(--ui-text-secondary)',
     onClick: () => {
       haptic('tap')
@@ -622,7 +626,7 @@ function UsageChip() {
 
 export default {
   id: ID,
-  name: 'AI Usage Tracker',
+  name: 'Leeway',
   register(ctx) {
     rest = ctx.rest
     storage = ctx.storage
@@ -661,7 +665,7 @@ export default {
     ctx.register({
       id: 'nav',
       area: SIDEBAR_NAV_AREA,
-      data: { path: ROUTE, label: 'AI usage', codicon: 'graph' }
+      data: { path: ROUTE, label: 'Leeway', codicon: 'graph' }
     })
 
     ctx.register({
