@@ -37,7 +37,7 @@ estimates. Credentials are resolved in-process and never serialized.
 - No new dependencies; the node tests need no npm install. Do not weaken test assertions.
 - Conventional Commits; README claims must match the code.
 
-## Vérifier
+## Verify
 
 Static checks and tests (the same as CI):
 
