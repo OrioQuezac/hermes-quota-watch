@@ -133,9 +133,13 @@ def _plugin_enabled_in(path: Path) -> bool:
     try:
         import yaml
 
-        with open(path / "config.yaml", encoding="utf-8") as fh:
+        with open(path / "config.yaml", encoding="utf-8-sig") as fh:
             cfg = yaml.safe_load(fh) or {}
-        enabled = (cfg.get("plugins") or {}).get("enabled")
+        plugins = cfg.get("plugins") or {}
+        enabled = plugins.get("enabled")
+        disabled = plugins.get("disabled")
+        if isinstance(disabled, list) and _PLUGIN_ID in disabled:
+            return False  # plugins.disabled wins over plugins.enabled in Hermes
         return isinstance(enabled, list) and _PLUGIN_ID in enabled
     except Exception:  # noqa: BLE001 - unreadable config means "not enabled"
         log.debug("could not read plugins.enabled for %s", path, exc_info=True)

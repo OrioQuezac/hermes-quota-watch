@@ -1,4 +1,4 @@
 name: quota-watch
-version: "2.1.0"
+version: "2.0.0"
 description: Live subscription-quota windows for every AI provider Hermes can route to, per profile
 requires_hermes: ">=0.21"

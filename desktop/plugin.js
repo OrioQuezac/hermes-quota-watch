@@ -262,7 +262,7 @@ function useProfileSelection() {
   const stored = useValue($profile)
   const { data } = useProfiles()
   const rows = Array.isArray(data?.profiles) ? data.profiles : null
-  const enabled = rows ? rows.filter(row => row.plugin_enabled) : []
+  const enabled = rows ? rows.filter(row => row.plugin_enabled !== false) : []
   const server = rows ? rows.find(row => row.is_server) || null : null
   const invalid = Boolean(stored && rows && !enabled.some(row => row.name === stored))
   useEffect(() => {
@@ -613,7 +613,7 @@ function UsagePage() {
         jsx(ErrorState, {
           title: 'Could not load usage',
           description: selected && server && selected !== server.name
-            ? `Could not load quota data for "${selected}". The plugin is probably not enabled for that profile: run "hermes --profile ${selected} plugins enable quota-watch", then relaunch the app.`
+            ? `Could not load quota data for "${selected}". If the plugin was just disabled there, re-enable it with \`hermes --profile ${selected} plugins enable quota-watch\`.`
             : 'Could not load quota data. Check that the Hermes backend is running, then retry.',
           children: jsxs('div', {
             className: 'flex items-center gap-2',

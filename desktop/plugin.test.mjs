@@ -299,6 +299,17 @@ test('a stored enabled profile is kept', async () => {
   assert.equal(harness.queryOptions().queryKey[2], 'work')
 })
 
+test('a profile row without plugin_enabled (older backend) stays listed and the stored profile is kept', async () => {
+  const rows = [{ name: 'default', is_default: true, is_server: true }, { name: 'work', is_server: false }]
+  const saved = { 'selected-profile-v1': 'work' }
+  const harness = await chipHarness({ data: pageData() }, saved, { data: { profiles: rows } })
+  const picker = pickerOf(harness.renderPage())
+  assert.equal(picker.length, 1)
+  assert.deepEqual(findAll(picker[0], n => n.type === 'SelectItem').map(n => n.props.value), ['default', 'work'])
+  assert.equal(harness.storageSets.length, 0)
+  assert.equal(harness.queryOptions().queryKey[2], 'work')
+})
+
 test('error state for a non-server profile offers Back to the server profile', async () => {
   const saved = { 'selected-profile-v1': 'work' }
   const harness = await chipHarness({ data: undefined, error: new Error('404') }, saved, { data: { profiles: profileRows() } })
