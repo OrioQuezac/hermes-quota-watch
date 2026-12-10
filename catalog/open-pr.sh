@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Readiness report for the leeway catalog PR. Reports only — never opens it.
+# Readiness report for the quota-watch catalog PR. Reports only — never opens it.
 #
 # The catalog requires the pinned release to be >= 2 weeks old at pin time, so this
 # exists to prove eligibility (and that the staged fork branch is intact) before a
@@ -8,8 +8,8 @@ set -uo pipefail
 
 UPSTREAM="NousResearch/hermes-agent"
 FORK="REPLACE_WITH_OWNER/hermes-agent"
-BRANCH="add-leeway"
-ENTRY_PATH="plugin-catalog/leeway.yaml"
+BRANCH="add-quota-watch"
+ENTRY_PATH="plugin-catalog/quota-watch.yaml"
 PIN_SHA="98010ea3fb2ce037cc5889bc4787e0152da69745"
 PIN_DATE="2026-09-12T17:53:20Z"   # v1.0.1 commit time (UTC)
 

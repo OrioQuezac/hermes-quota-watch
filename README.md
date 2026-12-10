@@ -1,9 +1,9 @@
-# Leeway
+# Quota Watch
 
-*How much room you have left on every AI subscription.*
+*Quota Watch shows how much is left on every AI subscription Hermes can route to.*
 
-Leeway is a Hermes plugin that shows the live **subscription quota** of every AI provider
-Hermes can route to: a page (sidebar → *Leeway*), a status-bar chip (AUTO: the worst remaining
+Quota Watch is a Hermes plugin that shows the live **subscription quota** of every AI provider
+Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip (AUTO: the worst remaining
 window across providers; or a pinned provider's first window — the session window for
 Claude/Codex), and a per-profile picker.
 
@@ -12,9 +12,9 @@ Scope is deliberately narrow: **quota windows only** — provider, plan, window 
 
 ## Origin
 
-Leeway is a fork of [lvabarajithan/hermes-ai-usage-tracker](https://github.com/lvabarajithan/hermes-ai-usage-tracker)
+Quota Watch is a fork of [lvabarajithan/hermes-ai-usage-tracker](https://github.com/lvabarajithan/hermes-ai-usage-tracker)
 (MIT; the original copyright notice is kept in `LICENSE`). Upstream is no longer maintained,
-so the fork now lives on under its own name. Compared with upstream, Leeway adds or changes:
+so the fork now lives on under its own name. Compared with upstream, Quota Watch adds or changes:
 
 - **Claude Code subscription provider** (`claude-subscription-directsdk-experimental`),
   read through the provider plugin's `/usage` hook.
@@ -63,7 +63,7 @@ The package has two halves, and each is enabled in its own place:
   **Capabilities → Plugins** (in the redesigned app: **Hermes Market → Plugins**). Older
   *Settings → Plugins* links redirect there. Toggles apply live.
 
-Leeway works in the native **Desktop app** and the **Webapp** (`hermes webapp`). It does
+Quota Watch works in the native **Desktop app** and the **Webapp** (`hermes webapp`). It does
 **not** work in the deprecated `hermes dashboard` surface, which does not load desktop plugins.
 
 Backends are profile-scoped: a plugin enabled only in the default profile 404s on every
@@ -71,8 +71,8 @@ other. For each additional profile, link it and enable it:
 
 ```bash
 for p in <profile-a> <profile-b>; do
-  ln -s ~/.hermes/plugins/leeway ~/.hermes/profiles/$p/plugins/leeway
-  hermes --profile $p plugins enable leeway
+  ln -s ~/.hermes/plugins/quota-watch ~/.hermes/profiles/$p/plugins/quota-watch
+  hermes --profile $p plugins enable quota-watch
 done
 ```
 
@@ -102,17 +102,17 @@ Honest limits:
 Each card has a **✕** control. Hidden providers leave the page and are excluded from the
 status-bar chip. The header's **`Hidden N`** toggle reveals them dimmed, with **Unhide all**
 to reset. The list persists through `ctx.storage`
-(`hermes.plugin.leeway.hidden-providers-v1`).
+(`hermes.plugin.quota-watch.hidden-providers-v1`).
 
 ## Layout (one package, both SDKs)
 
 ```
-leeway/
+quota-watch/
 ├── plugin.yaml              # agent half (no tools/hooks — declares nothing by design)
 ├── __init__.py              # register(ctx) no-op; exists so plugins.enabled can gate it
 ├── dashboard/
-│   ├── manifest.json        # { "name": "leeway", "api": "plugin_api.py" }
-│   └── plugin_api.py        # FastAPI router → /api/plugins/leeway/{usage,profiles,health}
+│   ├── manifest.json        # { "name": "quota-watch", "api": "plugin_api.py" }
+│   └── plugin_api.py        # FastAPI router → /api/plugins/quota-watch/{usage,profiles,health}
 └── desktop/
     └── plugin.js            # desktop half; Electron copies it to desktop-plugins/<id>/
 ```
@@ -133,7 +133,7 @@ machine's own. Responses are cached in-process for 60s per profile; `refresh=1` 
 
 If a status-chip refresh fails, a retained percentage is marked **(stale)** and
 its indicator becomes neutral; the tooltip says the refresh failed. With no
-retained number the chip reads **Leeway unavailable**. A later successful
+retained number the chip reads **Quota Watch unavailable**. A later successful
 response clears this. It reports a failed plugin-backend read, not the freshness
 of each upstream provider.
 

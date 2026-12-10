@@ -1,4 +1,4 @@
-"""Leeway backend — mounted at ``/api/plugins/leeway/``.
+"""Quota Watch backend — mounted at ``/api/plugins/quota-watch/``.
 
 Read-only live subscription-quota aggregation, per Hermes profile:
 
@@ -780,4 +780,4 @@ def get_usage(
 
 @router.get("/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "plugin": "leeway", "cached_profiles": sorted(_cache)}
+    return {"ok": True, "plugin": "quota-watch", "cached_profiles": sorted(_cache)}

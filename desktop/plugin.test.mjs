@@ -73,13 +73,13 @@ test('successful chip retains numeric allowance, including a reached limit', asy
 
 test('initial loading keeps its existing label', async () => {
   const harness = await chipHarness({ data: undefined, error: null })
-  assert.equal(labelOf(harness.render()), 'Leeway…')
+  assert.equal(labelOf(harness.render()), 'Quota Watch…')
 })
 
 test('failed initial read reports unavailable rather than loading indefinitely', async () => {
   const harness = await chipHarness({ data: undefined, error: new Error('offline') })
   const tree = harness.render()
-  assert.equal(labelOf(tree), 'Leeway unavailable')
+  assert.equal(labelOf(tree), 'Quota Watch unavailable')
   assert.match(tree.props.title, /refresh failed/i)
   assert.match(tree.props['aria-label'], /unavailable/i)
 })
@@ -96,7 +96,7 @@ test('failed refresh labels retained percentages stale in text, tooltip and acce
 test('failed refresh with retained empty data has no fabricated percentage', async () => {
   const harness = await chipHarness({ data: payload(), error: new Error('offline') })
   const tree = harness.render()
-  assert.equal(labelOf(tree), 'Leeway unavailable')
+  assert.equal(labelOf(tree), 'Quota Watch unavailable')
   assert.doesNotMatch(labelOf(tree), /\d+%/)
   assert.match(tree.props.title, /refresh failed/i)
 })
@@ -124,7 +124,7 @@ test('stale display preserves pin, hidden providers and navigation', async () =>
   assert.equal(labelOf(tree), '80% · Codex (stale)')
   assert.match(tree.props.title, /pinned/i)
   tree.props.onClick()
-  assert.deepEqual(harness.navigations, ['/leeway'])
+  assert.deepEqual(harness.navigations, ['/quota-watch'])
 })
 
 test('a pinned provider shows its first window, not its worst', async () => {
@@ -156,7 +156,7 @@ test('placeholder data survives a refetch of the same profile but not a profile 
   const previous = payload(provider('anthropic', 25))
   const sameProfile = { queryKey: options.queryKey }
   assert.equal(options.placeholderData(previous, sameProfile), previous)
-  const otherProfile = { queryKey: ['leeway', 'usage', 'work'] }
+  const otherProfile = { queryKey: ['quota-watch', 'usage', 'work'] }
   assert.equal(options.placeholderData(previous, otherProfile), undefined)
   assert.equal(options.placeholderData(undefined, undefined), undefined)
 })

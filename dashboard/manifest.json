@@ -1,6 +1,6 @@
 {
-  "name": "leeway",
-  "label": "Leeway",
+  "name": "quota-watch",
+  "label": "Quota Watch",
   "description": "Live subscription-quota windows for every AI provider Hermes can route to, per profile",
   "icon": "Graph",
   "version": "2.0.0",

@@ -1,9 +1,9 @@
-# Catalog submission — `plugin-catalog/leeway.yaml`
+# Catalog submission — `plugin-catalog/quota-watch.yaml`
 
 Adds one entry to the Hermes plugin catalog:
 
 ```yaml
-name: leeway
+name: quota-watch
 repo: REPLACE_WITH_PUBLIC_REPO_URL
 sha: "REPLACE_WITH_40_HEX_RELEASE_COMMIT"
 tier: community
@@ -13,7 +13,7 @@ tier: community
 
 Surfaces **live subscription-quota windows** for every AI provider Hermes can route to —
 Codex, Anthropic (OAuth), Nous, OpenRouter, Copilot, OpenCode Go/Zen, Z.AI, Kimi, MiniMax,
-DeepSeek — as a desktop page (sidebar → *Leeway*), a status-bar chip showing the worst
+DeepSeek — as a desktop page (sidebar → *Quota Watch*), a status-bar chip showing the worst
 remaining window, and a per-profile picker.
 
 - **Read-only.** Credentials resolve in-process through Hermes's own resolver and are never
@@ -40,7 +40,7 @@ remaining window, and a per-profile picker.
 
 ```bash
 hermes plugins install REPLACE_WITH_PUBLIC_REPO_URL --enable
-hermes plugins validate ~/.hermes/plugins/leeway
+hermes plugins validate ~/.hermes/plugins/quota-watch
 ```
 
 Repo layout is a single unified package (agent half + `desktop/plugin.js`, which Electron

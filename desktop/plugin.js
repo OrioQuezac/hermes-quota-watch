@@ -1,12 +1,12 @@
 /**
- * Leeway — live subscription quota for every AI provider Hermes can
+ * Quota Watch — live subscription quota for every AI provider Hermes can
  * route to, per profile, in the Hermes desktop.
  *
  * Scope (deliberately narrow): subscription quota windows only — provider,
  * plan, window, % remaining, reset countdown. No token counting, no cost
  * estimates, no time-window filters.
  *
- * Backend: ~/.hermes/plugins/leeway/dashboard/plugin_api.py
+ * Backend: ~/.hermes/plugins/quota-watch/dashboard/plugin_api.py
  * Read-only. No secrets ever reach the UI.
  */
 import {
@@ -36,8 +36,8 @@ import {
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useState } from 'react'
 
-const ID = 'leeway'
-const ROUTE = '/leeway'
+const ID = 'quota-watch'
+const ROUTE = '/quota-watch'
 const REFRESH_PAGE_MS = 120_000
 const REFRESH_CHIP_MS = 300_000
 
@@ -244,7 +244,7 @@ function usagePath(profile, refresh) {
 
 function useUsage(profile, intervalMs) {
   return useQuery({
-    queryKey: ['leeway', 'usage', profile || 'server'],
+    queryKey: ['quota-watch', 'usage', profile || 'server'],
     queryFn: () => {
       const refresh = pendingRefresh
       pendingRefresh = false
@@ -409,7 +409,7 @@ function PageHeader({ profiles, profile, setProfile, chipProviders, chipProvider
   return jsxs('div', {
     className: 'flex flex-wrap items-center gap-2',
     children: [
-      jsx('span', { className: 'text-sm font-medium', children: 'Leeway' }),
+      jsx('span', { className: 'text-sm font-medium', children: 'Quota Watch' }),
       jsx('span', {
         className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
         children: 'AI subscription quota'
@@ -493,7 +493,7 @@ function UsagePage() {
         header,
         jsx(ErrorState, {
           title: 'Could not load usage',
-          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable leeway, then relaunch the app).`,
+          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable quota-watch, then relaunch the app).`,
           children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
         })
       ]
@@ -590,18 +590,18 @@ function UsageChip() {
     ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at, data?.timezone)]
         .filter(Boolean)
         .join(' · ')
-    : 'Leeway'
+    : 'Quota Watch'
   const detail = error
     ? `${quotaDetail} · ${shown ? 'stale' : 'unavailable'} — refresh failed`
     : quotaDetail
   const label = shown
     ? `${pct(shown.remaining)} · ${shown.provider}${error ? ' (stale)' : ''}`
-    : error ? 'Leeway unavailable' : data ? 'Leeway' : 'Leeway…'
+    : error ? 'Quota Watch unavailable' : data ? 'Quota Watch' : 'Quota Watch…'
 
   return jsx('button', {
     type: 'button',
-    title: `${detail}${pinnedWindow ? ' (pinned on the Leeway page)' : ''}`,
-    'aria-label': `Leeway: ${detail}`,
+    title: `${detail}${pinnedWindow ? ' (pinned on the Quota Watch page)' : ''}`,
+    'aria-label': `Quota Watch: ${detail}`,
     className: 'px-1.5 text-[0.6875rem] text-(--ui-text-tertiary) hover:text-(--ui-text-secondary)',
     onClick: () => {
       haptic('tap')
@@ -630,7 +630,7 @@ function UsageChip() {
 
 export default {
   id: ID,
-  name: 'Leeway',
+  name: 'Quota Watch',
   register(ctx) {
     rest = ctx.rest
     storage = ctx.storage
@@ -669,7 +669,7 @@ export default {
     ctx.register({
       id: 'nav',
       area: SIDEBAR_NAV_AREA,
-      data: { path: ROUTE, label: 'Leeway', codicon: 'graph' }
+      data: { path: ROUTE, label: 'Quota Watch', codicon: 'graph' }
     })
 
     ctx.register({

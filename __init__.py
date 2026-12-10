@@ -1,9 +1,9 @@
-"""Leeway — agent-side stub.
+"""Quota Watch — agent-side stub.
 
 The real surface of this plugin is the **desktop** plugin
-(``~/.hermes/desktop-plugins/leeway/plugin.js``) plus this package's
+(``~/.hermes/desktop-plugins/quota-watch/plugin.js``) plus this package's
 ``dashboard/plugin_api.py`` backend, mounted at
-``/api/plugins/leeway/``.
+``/api/plugins/quota-watch/``.
 
 Nothing needs to run in the agent process: the plugin registers no tools, no
 hooks and no commands. This module exists so the plugin is a well-formed
