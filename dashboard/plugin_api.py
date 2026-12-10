@@ -263,8 +263,9 @@ def _describe_error(exc: BaseException) -> str:
     """Wire-safe cause of a failed probe: the class name, plus the status code for an HTTP error.
 
     Exception text is free text a transport or plugin chose and may carry an opaque token, so it
-    never goes on the wire (callers log the details at debug level).
+    never goes on the wire. The details are logged here at debug level instead.
     """
+    log.debug("quota probe failed: %s", type(exc).__name__, exc_info=exc)
     name = type(exc).__name__
     if isinstance(exc, (_ProbeAuthError, _ProbeUnsupported)):
         return str(exc)  # built by this module from a status code / fixed text, never from a transport
@@ -707,7 +708,6 @@ def _build_payload(home: Optional[Path], profile_name: Optional[str]) -> dict[st
                 try:
                     probes[pid] = future.result()
                 except Exception as exc:  # noqa: BLE001 - one probe must never sink the page
-                    log.debug("quota probe failed for %s", pid, exc_info=True)
                     probes[pid] = _unavailable(f"Probe failed: {_describe_error(exc)}")
 
     names = sorted(active | configured, key=lambda pid: labels.get(pid, pid).lower())
