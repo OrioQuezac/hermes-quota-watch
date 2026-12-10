@@ -165,3 +165,7 @@ The tests run the registered chip against SDK/React stubs; they contact no provi
 
 CI runs these tests, plus syntax checks of `desktop/plugin.js`, the Python files and
 `manifest.json`, on every push and pull request (`.github/workflows/ci.yml`).
+
+## More
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
