@@ -16,6 +16,7 @@ own. Secrets are resolved in-process and never serialized: the wire carries
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import sqlite3
@@ -331,7 +332,7 @@ def _probe_nous() -> dict[str, Any]:
         return get_nous_portal_account_info(force_fresh=True)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        info = pool.submit(_fetch).result(timeout=_PROBE_TIMEOUT)
+        info = pool.submit(contextvars.copy_context().run, _fetch).result(timeout=_PROBE_TIMEOUT)
     snapshot = build_nous_credits_snapshot(info)
     if snapshot is None:
         return _unavailable("Not signed in to Nous Portal, or the portal returned no subscription data.",
