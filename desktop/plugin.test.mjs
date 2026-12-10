@@ -139,6 +139,15 @@ test('a pinned provider shows its first window, not its worst', async () => {
   assert.match(harness.render().props.title, /Current session window/)
 })
 
+test('a pinned provider without a window falls back to auto and is not called pinned', async () => {
+  const deepseek = { id: 'deepseek', label: 'DeepSeek', quota: { available: true, windows: [] } }
+  const harness = await chipHarness({ data: payload(deepseek, provider('anthropic', 60)) }, { 'chip-provider-v1': 'deepseek' })
+  const tree = harness.render()
+  assert.equal(labelOf(tree), '60% · Claude')
+  assert.doesNotMatch(tree.props.title, /pinned/)
+  assert.doesNotMatch(tree.props['aria-label'], /pinned/)
+})
+
 test('reset time renders in the payload timezone; empty or invalid zone falls back without throwing', async () => {
   const win = { label: 'Weekly', remaining_percent: 50, reset_at: '2030-01-15T12:00:00Z' }
   const data = timezone => ({ timezone, providers: [{ id: 'anthropic', label: 'Claude', quota: { available: true, windows: [win] } }] })

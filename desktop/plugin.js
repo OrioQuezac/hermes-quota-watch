@@ -578,7 +578,8 @@ function UsageChip() {
   // instead of blanking the chip.
   const visible = (data?.providers || []).filter(provider => !(hiddenIds || []).includes(provider.id))
   const pinned = pinnedId ? visible.find(provider => provider.id === pinnedId) : null
-  const shown = (pinned ? firstWindowOf(pinned) : null) || worstRemaining(data, hiddenIds)
+  const pinnedWindow = pinned ? firstWindowOf(pinned) : null
+  const shown = pinnedWindow || worstRemaining(data, hiddenIds)
   // React Query retains the last successful data after a failed refetch. Keep
   // that value useful, but do not present it as a current quota reading.
   const tone = toneFor(!error && shown ? shown.remaining : null)
@@ -596,7 +597,7 @@ function UsageChip() {
 
   return jsx('button', {
     type: 'button',
-    title: `${detail}${pinned ? ' (pinned on the Leeway page)' : ''}`,
+    title: `${detail}${pinnedWindow ? ' (pinned on the Leeway page)' : ''}`,
     'aria-label': `Leeway: ${detail}`,
     className: 'px-1.5 text-[0.6875rem] text-(--ui-text-tertiary) hover:text-(--ui-text-secondary)',
     onClick: () => {
