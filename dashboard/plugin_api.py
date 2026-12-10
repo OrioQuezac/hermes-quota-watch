@@ -765,11 +765,15 @@ def get_usage(
             payload["cached"] = True
             payload["cache_age_seconds"] = round(now - entry["at"], 1)
             return payload
+    started = time.time()
     payload = _build_payload(home, resolved)
     payload["cached"] = False
     payload["cache_age_seconds"] = 0.0
     with _cache_lock:
-        _cache[key] = {"at": time.time(), "payload": payload}
+        current = _cache.get(key)
+        # A slower build that began before the stored one must not overwrite its fresher data.
+        if current is None or current.get("started", 0.0) <= started:
+            _cache[key] = {"at": time.time(), "started": started, "payload": payload}
     return payload
 
 
