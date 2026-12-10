@@ -661,8 +661,14 @@ def _configured_providers() -> set[str]:
         except Exception:  # noqa: BLE001
             log.debug("credential pool read failed for %s", provider, exc_info=True)
         env_hint = _ENV_HINTS.get(provider)
-        if env_hint and os.environ.get(env_hint):
-            configured.add(provider)
+        if env_hint:
+            try:
+                from agent.secret_scope import get_secret
+
+                if get_secret(env_hint):
+                    configured.add(provider)
+            except Exception:  # noqa: BLE001 — unscoped/unavailable means not configured
+                log.debug("secret lookup unavailable for %s", provider)
     return configured
 
 

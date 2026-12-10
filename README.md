@@ -92,8 +92,8 @@ Honest limits:
   reached over Tailscale/SSH) cannot be read from this backend — the plugin's REST door
   is profile-scoped to the serving machine, and the SDK exposes no cross-gateway route
   to a plugin's own backend.
-- Credential lookup uses the profile's own home first and falls back to the server
-  process environment (exactly how Hermes itself resolves them for that profile).
+- Credential lookup is profile-scoped through Hermes' secret scope; outside multiplexing,
+  Hermes itself still falls back to the server process environment.
 - Probes bind the selected profile's secret scope, so they also work when the Webapp is
   served by a multiplexing gateway (`gateway.multiplex_profiles: true`).
 
