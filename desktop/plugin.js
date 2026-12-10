@@ -255,8 +255,11 @@ function useUsage(profile, intervalMs) {
     refetchOnWindowFocus: true,
     staleTime: 30_000,
     retry: 1,
-    // Switching profile must never blank the page or drop the picker.
-    placeholderData: previous => previous
+    // Keep the last data across a refetch of the SAME profile; after a profile switch show the
+    // loading state rather than the previous profile's quota under the new name (TanStack v5
+    // passes the previous query as the second argument).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey?.[2] === (profile || 'server') ? previous : undefined
   })
 }
 

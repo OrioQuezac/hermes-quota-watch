@@ -7,6 +7,7 @@ import vm from 'node:vm'
 // the Python backend. These are rendering tests, not polling/lifecycle tests.
 async function chipHarness(initialQuery, saved = {}) {
   let query = initialQuery
+  let queryOptions = null
   const contributions = []
   const navigations = []
   const context = vm.createContext({ Date, Math, Number, String, encodeURIComponent })
@@ -21,7 +22,7 @@ async function chipHarness(initialQuery, saved = {}) {
     cn: (...values) => values.filter(Boolean).join(' '),
     haptic() {},
     host: { state: { profile: atom('default') }, navigate: route => navigations.push(route) },
-    useQuery: () => query,
+    useQuery: options => { queryOptions = options; return query },
     useValue: value => value.get(),
     ROUTES_AREA: 'routes',
     SIDEBAR_NAV_AREA: 'sidebar.nav',
@@ -52,7 +53,7 @@ async function chipHarness(initialQuery, saved = {}) {
   })
   const chip = contributions.find(c => c.area === 'statusBar.right')
   assert.ok(chip, 'Plugin must register a status-bar chip')
-  return { render: () => chip.render(), setQuery: next => { query = next }, navigations }
+  return { render: () => chip.render(), queryOptions: () => queryOptions, setQuery: next => { query = next }, navigations }
 }
 
 const provider = (id, remaining) => ({
@@ -146,6 +147,18 @@ test('a pinned provider without a window falls back to auto and is not called pi
   assert.equal(labelOf(tree), '60% · Claude')
   assert.doesNotMatch(tree.props.title, /pinned/)
   assert.doesNotMatch(tree.props['aria-label'], /pinned/)
+})
+
+test('placeholder data survives a refetch of the same profile but not a profile switch', async () => {
+  const harness = await chipHarness({ data: payload(provider('anthropic', 25)) })
+  harness.render()
+  const options = harness.queryOptions()
+  const previous = payload(provider('anthropic', 25))
+  const sameProfile = { queryKey: options.queryKey }
+  assert.equal(options.placeholderData(previous, sameProfile), previous)
+  const otherProfile = { queryKey: ['leeway', 'usage', 'work'] }
+  assert.equal(options.placeholderData(previous, otherProfile), undefined)
+  assert.equal(options.placeholderData(undefined, undefined), undefined)
 })
 
 test('reset time renders in the payload timezone; empty or invalid zone falls back without throwing', async () => {
