@@ -17,7 +17,8 @@ estimates. Credentials are resolved in-process and never serialized.
   `jsx()` calls, imports only from `@hermes/plugin-sdk`, `react`, `react/jsx-runtime`.
   Hermes copies it to `desktop-plugins/<id>/`.
 - `desktop/plugin.test.mjs` — node tests that run the registered chip against SDK/React stubs.
-- `catalog/` — Hermes plugin-catalog submission files (still `REPLACE_*` placeholders).
+- `catalog/` — Hermes plugin-catalog submission template and PR body (repo URL and SHA filled in at
+  submission time).
 - `.github/workflows/ci.yml` — CI, also run by Gitea Actions.
 
 ## Conventions

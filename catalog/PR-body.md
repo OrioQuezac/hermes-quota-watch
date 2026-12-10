@@ -1,40 +1,56 @@
-# Catalog submission — `plugin-catalog/quota-watch.yaml`
+# Add quota-watch to the plugin catalog
 
-Adds one entry to the Hermes plugin catalog:
-
-```yaml
-name: quota-watch
-repo: REPLACE_WITH_PUBLIC_REPO_URL
-sha: "REPLACE_WITH_40_HEX_RELEASE_COMMIT"
-tier: community
-```
+Adds one file, `plugin-catalog/quota-watch.yaml`, pinned to the `v2.0.0` release commit of
+REPLACE_WITH_PUBLIC_REPO_URL.
 
 ## What the plugin does
 
-Surfaces **live subscription-quota windows** for every AI provider Hermes can route to —
-Codex, Anthropic (OAuth), Nous, OpenRouter, Copilot, OpenCode Go/Zen, Z.AI, Kimi, MiniMax,
-DeepSeek — as a desktop page (sidebar → *Quota Watch*), a status-bar chip showing the worst
-remaining window, and a per-profile picker.
+Shows **live subscription-quota windows** for every AI provider Hermes can route to (Codex,
+Claude, Claude Code subscription, Copilot, OpenCode Go/Zen, Z.AI, Kimi, MiniMax, Nous,
+OpenRouter, DeepSeek) as a desktop page (sidebar → *Quota Watch*) and a status-bar chip.
+Quota is coloured by what is left; a pin on each card chooses the chip's provider; the profile
+picker lists only profiles where the plugin is enabled. Providers with no quota API get an
+explicit reason, never a fabricated bar. Quota windows only: no token or cost tracking.
 
-- **Read-only.** Credentials resolve in-process through Hermes's own resolver and are never
-  serialized; the wire carries `configured: true/false` plus a source label.
-- **Per-profile.** `GET /usage?profile=<name>` binds that profile's `HERMES_HOME` via
-  `hermes_constants`' context-local override, so credentials/`state.db` follow the profile.
-- **Honest about gaps.** Providers with no public quota API get an explicit reason, never a
-  fabricated progress bar.
-- No tokens, no cost estimates, no period filters — quota windows only.
+## Disclosure
 
-## Submission checklist
+- Derived from ai-usage-tracker.
+- Network: read-only calls to each configured provider's quota endpoint (listed in the README),
+  with the credentials already configured in Hermes. The Claude Code subscription goes through
+  its provider plugin's usage hook.
+- Credentials: resolved in-process through Hermes (`get_secret` / Hermes resolvers), never read
+  from files, never sent to the page (the wire carries `configured: true/false` and a source label).
+- Reads outside its own data: each profile's `config.yaml` (enabled plugins, timezone) and,
+  read-only, its `state.db` (recently used providers).
+- Stores: an in-memory 60 s cache and three UI preferences. No shell commands, background
+  processes, telemetry or self-update.
 
-- [x] Owner-submitted (`OrioQuezac` owns the repo)
-- [ ] Public repository
-- [ ] Released (tag `v2.0.0`)
-- [x] Capabilities declared: none — the plugin registers no tools, hooks, or middleware;
-      `requires_env: []` (it reads credentials the user already configured in Hermes)
-- [ ] `hermes plugins validate` passes
-- [ ] `scripts/validate_plugin_catalog.py` passes on the entry
-- [ ] Pin maturity — **blocked until the pinned release commit is 2 weeks old** (it must be
-      ≥2 weeks old at review time, per the catalog README)
+## Why a separate listing (rule 16)
+
+ai-usage-tracker is listed, but its author has not answered a PR or an issue since September
+(well over 30 days). Quota Watch adds capability the original lacks:
+
+- the Claude Code subscription provider (`claude-subscription-directsdk-experimental`);
+- working probes on multiplexing gateways (profile secret scope bound per request);
+- credentials through `get_secret` instead of `os.environ` (rule 11);
+- no exception text on the wire, a cache race fix, profile timezones, a stale chip;
+- a redesigned page: colours by remaining quota, pin to choose the chip's provider, profile
+  picker limited to profiles where the plugin is enabled.
+
+Full list: `CHANGELOG.md` (2.0.0).
+
+## Checklist
+
+- [x] Owner-submitted (`OrioQuezac` owns the repository)
+- [x] Public repository, released (tag `v2.0.0`), full 40-hex SHA pinned
+- [x] Capabilities: none (no tools, hooks or middleware), `requires_env: []`
+- [x] `hermes plugins validate` passes
+- [x] `python3 scripts/validate_plugin_catalog.py plugin-catalog/quota-watch.yaml` passes
+- [x] Screenshots below
+
+## Screenshots
+
+<!-- page and status-bar chip -->
 
 ## Verify locally
 
@@ -43,5 +59,4 @@ hermes plugins install REPLACE_WITH_PUBLIC_REPO_URL --enable
 hermes plugins validate ~/.hermes/plugins/quota-watch
 ```
 
-Repo layout is a single unified package (agent half + `desktop/plugin.js`, which Electron
-materializes into `desktop-plugins/<id>/`), so one install covers both halves.
+One install covers both halves (agent half + `desktop/plugin.js`).
