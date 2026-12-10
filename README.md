@@ -3,9 +3,21 @@
 *Quota Watch shows how much is left on every AI subscription Hermes can route to.*
 
 Quota Watch is a Hermes plugin that shows the live **subscription quota** of every AI provider
-Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip (AUTO: the worst remaining
-window across providers; or a pinned provider's first window — the session window for
-Claude/Codex), and a per-profile picker.
+Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip and a per-profile picker.
+
+- **Page.** One header line (`<profile> · N tracked · updated HH:MM`, in the profile's
+  timezone) with the Hidden toggle, profile picker and Refresh. Each provider with at least one
+  numeric window is a card in a responsive grid: a large percentage for its first window, then
+  one row per window (remaining %, a bar, `Resets in 4h 1m` with the absolute time on hover) and
+  a collapsed *Details* list. Providers with no numeric window (unavailable, no quota API, or
+  nothing reported) are listed compactly under **No live quota** with the reason.
+- **Colours** follow the remaining percentage as displayed: **0% red, 1–30% orange, above 30%
+  green**, on percentages, bars and the chip dot.
+- **Status-bar chip.** AUTO (default) shows the worst remaining window across visible
+  providers; **pin** a provider on its card (pin icon, visible on card hover/focus) to show that
+  provider's first window instead (the session window for Claude/Codex). Click the pinned card's
+  icon again to return to Auto. The chip's dot uses the colours above; a retained value after a
+  failed refresh gets a neutral dot and *(stale)*.
 
 Scope is deliberately narrow: **quota windows only** — provider, plan, window name,
 % remaining, reset countdown. No token counting, no cost estimates, no period filters.
@@ -101,7 +113,7 @@ Honest limits:
 
 ## Hiding providers
 
-Each card has a **✕** control. Hidden providers leave the page and are excluded from the
+Each card and each *No live quota* row has a **✕** control. Hidden providers leave the page and are excluded from the
 status-bar chip. The header's **`Hidden N`** toggle reveals them dimmed, with **Unhide all**
 to reset. The list persists through `ctx.storage`
 (`hermes.plugin.quota-watch.hidden-providers-v1`).
@@ -134,7 +146,7 @@ machine's own. Responses are cached in-process for 60s per profile; `refresh=1` 
 ## Failed refreshes
 
 If a status-chip refresh fails, a retained percentage is marked **(stale)** and
-its indicator becomes neutral; the tooltip says the refresh failed. With no
+its dot becomes neutral; the tooltip says the refresh failed. With no
 retained number the chip reads **Quota Watch unavailable**. A later successful
 response clears this. It reports a failed plugin-backend read, not the freshness
 of each upstream provider.

@@ -10,6 +10,7 @@ async function chipHarness(initialQuery, saved = {}) {
   let queryOptions = null
   const contributions = []
   const navigations = []
+  const storageSets = []
   const context = vm.createContext({ Date, Math, Number, String, encodeURIComponent })
   const source = readFileSync(new URL('./plugin.js', import.meta.url), 'utf8')
   const module = new vm.SourceTextModule(source, { context })
@@ -49,11 +50,19 @@ async function chipHarness(initialQuery, saved = {}) {
   module.namespace.default.register({
     register: contribution => contributions.push(contribution),
     rest: async () => { throw new Error('The rendering harness must not call a backend') },
-    storage: { get: (key, fallback) => saved[key] ?? fallback }
+    storage: {
+      get: (key, fallback) => saved[key] ?? fallback,
+      set: (key, value) => { storageSets.push([key, value]); saved[key] = value }
+    }
   })
   const chip = contributions.find(c => c.area === 'statusBar.right')
   assert.ok(chip, 'Plugin must register a status-bar chip')
-  return { render: () => chip.render(), queryOptions: () => queryOptions, setQuery: next => { query = next }, navigations }
+  const page = contributions.find(c => c.area === 'routes')
+  assert.ok(page, 'Plugin must register the page')
+  return {
+    render: () => chip.render(), renderPage: () => page.render(), queryOptions: () => queryOptions,
+    setQuery: next => { query = next }, navigations, storageSets
+  }
 }
 
 const provider = (id, remaining) => ({
@@ -171,4 +180,76 @@ test('reset time renders in the payload timezone; empty or invalid zone falls ba
     const harness = await chipHarness({ data: data(tz) })
     assert.match(harness.render().props.title, /resets in .* · /)
   }
+})
+
+// ------------------------------------------------------------ tone + page
+
+test('chip dot colour follows the displayed remaining percentage (0 red, 1-30 orange, >30 green)', async () => {
+  const cases = [[0, 'red'], [0.4, 'red'], [1, 'orange'], [30, 'orange'], [30.6, 'green'], [31, 'green'], [100, 'green']]
+  for (const [remaining, tone] of cases) {
+    const harness = await chipHarness({ data: payload(provider('anthropic', remaining)) })
+    assert.equal(dotColor(harness.render()), `var(--ui-${tone})`, `${remaining}% -> ${tone}`)
+  }
+  const stale = await chipHarness({ data: payload(provider('anthropic', 0)), error: new Error('offline') })
+  assert.equal(dotColor(stale.render()), 'var(--ui-text-quaternary)')
+})
+
+const walk = (node, visit) => {
+  if (Array.isArray(node)) return node.forEach(child => walk(child, visit))
+  if (!node || typeof node !== 'object') return
+  visit(node)
+  walk(node.props?.children, visit)
+}
+const findAll = (tree, predicate) => { const found = []; walk(tree, n => predicate(n) && found.push(n)); return found }
+const textOf = tree => { const parts = []; walk(tree, n => { const c = n.props?.children; if (typeof c === 'string') parts.push(c) }); return parts.join(' | ') }
+
+const pageData = () => ({
+  timezone: 'UTC', generated_at: '2030-01-15T08:48:00Z', profile: 'default', profiles: [{ name: 'default' }],
+  providers: [
+    { id: 'anthropic', label: 'Claude Code', quota: { available: true, plan: 'subscription', details: ['Extra usage: off'], windows: [
+      { label: 'Current session', remaining_percent: 79, reset_at: '2030-01-15T12:50:00Z' },
+      { label: 'Current week', remaining_percent: 0 }
+    ] } },
+    { id: 'deepseek', label: 'DeepSeek', quota: { available: true, windows: [], details: ['USD 5 balance'] } },
+    { id: 'xai', label: 'xAI', quota: { available: false, windows: [], unavailable_reason: 'No public quota API.' } }
+  ]
+})
+
+test('page: tracked provider is a card with a hero percent; providers without windows go to "No live quota"', async () => {
+  const harness = await chipHarness({ data: pageData() })
+  const tree = harness.renderPage()
+  const text = textOf(tree)
+  assert.match(text, /default · 1 tracked · updated 08:48/)
+  assert.doesNotMatch(text, /probed|fetched|Status Bar/)
+  const hero = findAll(tree, n => n.props?.className?.includes('text-[30px]'))
+  assert.equal(hero.length, 1)
+  assert.equal(hero[0].props.children, '79%')
+  assert.equal(hero[0].props.style.color, 'var(--ui-green)')
+  assert.match(text, /left · Current session/)
+  const bars = findAll(tree, n => n.props?.style?.width)
+  assert.deepEqual(bars.map(n => [n.props.style.width, n.props.style.background]),
+    [['79%', 'var(--ui-green)'], ['0%', 'var(--ui-red)']])
+  const resets = findAll(tree, n => n.type === 'span' && n.props.title)
+  assert.equal(resets.length, 1)
+  assert.match(resets[0].props.title, /12:50\s?PM.*UTC/i)
+  assert.match(resets[0].props.children, /^Resets in /)
+  assert.ok(findAll(tree, n => n.type === 'details').length === 1)
+  const heading = text.indexOf('No live quota')
+  assert.ok(heading > text.indexOf('Claude Code'))
+  assert.ok(text.indexOf('DeepSeek') > heading && text.indexOf('xAI') > heading)
+  assert.match(text, /USD 5 balance/)
+  assert.match(text, /No public quota API\./)
+})
+
+test('page: pin button pins the provider for the chip and a second click returns to Auto', async () => {
+  const harness = await chipHarness({ data: pageData() })
+  const pinButton = () => findAll(harness.renderPage(), n => n.props?.title === 'Show in the status bar' || n.props?.title?.startsWith('Shown in the status bar'))
+  assert.equal(pinButton().length, 1)
+  pinButton()[0].props.onClick()
+  assert.deepEqual(harness.storageSets.at(-1), ['chip-provider-v1', 'anthropic'])
+  assert.match(pinButton()[0].props.title, /click for Auto/)
+  assert.equal(findAll(pinButton()[0], n => n.props?.name === 'pinned').length, 1)
+  pinButton()[0].props.onClick()
+  assert.deepEqual(harness.storageSets.at(-1), ['chip-provider-v1', ''])
+  assert.equal(pinButton()[0].props.title, 'Show in the status bar')
 })

@@ -10,7 +10,6 @@
  * Read-only. No secrets ever reach the UI.
  */
 import {
-  Badge,
   Button,
   Codicon,
   EmptyState,
@@ -24,7 +23,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
   Skeleton,
   atom,
   cn,
@@ -59,7 +57,6 @@ const $profile = atom('')
 // pins the chip to that provider's first window with a numeric value, which is
 // the session window for Claude and Codex (backend order); the page writes it.
 const CHIP_KEY = 'chip-provider-v1'
-const AUTO_CHIP = 'auto'
 const $chipProvider = atom('')
 
 function selectChipProvider(id) {
@@ -169,17 +166,21 @@ function pct(value) {
   return `${Math.round(Number(value))}%`
 }
 
+/** Tone by REMAINING quota, on the displayed (rounded) percentage so colour and
+ *  label always agree: 0% red, 1–30% orange, above 30% green. */
 function toneFor(remaining) {
-  if (remaining === null || remaining === undefined) return 'muted'
-  if (remaining <= 5) return 'bad'
-  if (remaining <= 25) return 'warn'
-  return 'good'
+  if (remaining === null || remaining === undefined || Number.isNaN(Number(remaining))) return 'muted'
+  const shown = Math.round(Number(remaining))
+  if (shown <= 0) return 'red'
+  if (shown <= 30) return 'orange'
+  return 'green'
 }
 
-function statusOf(provider) {
-  if (provider.quota?.available) return { variant: 'success', label: 'live quota' }
-  if (provider.quota?.unavailable_reason) return { variant: 'muted', label: 'no quota' }
-  return { variant: 'muted', label: 'unavailable' }
+const TONE_COLOR = {
+  red: 'var(--ui-red)',
+  orange: 'var(--ui-orange)',
+  green: 'var(--ui-green)',
+  muted: 'var(--ui-text-tertiary)'
 }
 
 function profileLabel(row) {
@@ -265,94 +266,196 @@ function useUsage(profile, intervalMs) {
 
 // ---------------------------------------------------------------- components
 
-function QuotaBar({ window, tz }) {
+/** `HH:MM` (24h) in the profile's timezone; falls back to the local zone. */
+function fmtClock(iso, tz) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const options = { hour: '2-digit', minute: '2-digit', hour12: false }
+  const key = typeof tz === 'string' ? tz.trim() : ''
+  try {
+    return new Intl.DateTimeFormat(undefined, key ? { ...options, timeZone: key } : options).format(d)
+  } catch {
+    return new Intl.DateTimeFormat(undefined, options).format(d)
+  }
+}
+
+/** `Resets in 4h 1m` (the absolute time goes in a tooltip), or null without a reset. */
+function resetIn(iso) {
+  const label = resetLabel(iso, '')
+  if (!label) return null
+  const rel = label.split(' · ')[0]
+  return rel.charAt(0).toUpperCase() + rel.slice(1)
+}
+
+/** Providers with at least one numeric window are "tracked" (rendered as cards). */
+function isTracked(provider) {
+  return firstWindowOf(provider) !== null
+}
+
+/** Why a provider has no live quota: its reason, else its details, else a plain note. */
+function noQuotaReason(provider) {
+  const reason = provider.quota?.unavailable_reason
+  if (reason) return reason
+  const details = provider.quota?.details || []
+  return details.length ? details.join(' · ') : 'No quota windows reported.'
+}
+
+// Action buttons are subtle and fully visible on card hover or keyboard focus.
+const ACTION_CLASS =
+  'flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100'
+const ICON_BUTTON_CLASS =
+  'grid size-6 place-items-center rounded-[5px] text-(--ui-text-tertiary) hover:bg-(--ui-stroke-secondary) hover:text-(--ui-text-primary) focus-visible:opacity-100'
+
+function IconButton({ title, label, icon, onClick, active }) {
+  return jsx('button', {
+    type: 'button',
+    title,
+    'aria-label': label,
+    className: ICON_BUTTON_CLASS,
+    style: active ? { color: 'var(--ui-accent)' } : undefined,
+    onClick: () => {
+      haptic('tap')
+      onClick()
+    },
+    children: jsx(Codicon, { name: icon })
+  })
+}
+
+function HideButton({ provider, isHidden }) {
+  return jsx(IconButton, {
+    title: isHidden ? 'Show this provider again' : 'Hide this provider',
+    label: isHidden ? `Unhide ${provider.label}` : `Hide ${provider.label}`,
+    icon: isHidden ? 'eye' : 'close',
+    onClick: () => (isHidden ? unhideProvider(provider.id) : hideProvider(provider.id))
+  })
+}
+
+function QuotaWindow({ window, tz }) {
   const remaining = window.remaining_percent
   if (remaining === null || remaining === undefined) {
     return jsxs('div', {
-      className: 'flex items-baseline gap-2 text-xs',
+      className: 'flex items-baseline justify-between gap-2 text-xs',
       children: [
-        jsx('span', { className: 'w-28 shrink-0 text-(--ui-text-tertiary)', children: window.label }),
+        jsx('span', { className: 'text-(--ui-text-secondary)', children: window.label }),
         jsx('span', { className: 'text-(--ui-text-quaternary)', children: window.detail || 'unlimited' })
       ]
     })
   }
-  const tone = toneFor(remaining)
+  const color = TONE_COLOR[toneFor(remaining)]
+  const reset = resetIn(window.reset_at)
+  const when = fmtWhen(window.reset_at, tz)
   return jsxs('div', {
-    className: 'flex flex-col gap-1',
+    className: 'flex flex-col gap-1.5 text-xs',
     children: [
       jsxs('div', {
-        className: 'flex flex-wrap items-baseline gap-2 text-xs',
+        className: 'flex items-baseline justify-between gap-2',
         children: [
-          jsx('span', { className: 'w-28 shrink-0 text-(--ui-text-tertiary)', children: window.label }),
+          jsx('span', { className: 'text-(--ui-text-secondary)', children: window.label }),
           jsx('span', {
-            className: cn('font-medium tabular-nums', remaining <= 25 ? 'text-(--ui-text-primary)' : 'text-(--ui-text-secondary)'),
-            children: `${pct(remaining)} left`
-          }),
-          window.detail ? jsx('span', { className: 'text-(--ui-text-quaternary)', children: window.detail }) : null,
-          resetLabel(window.reset_at, tz)
-            ? jsx('span', { className: 'text-(--ui-text-quaternary)', children: resetLabel(window.reset_at, tz) })
-            : null,
-          tone === 'bad' || tone === 'warn'
-            ? jsx(Badge, { variant: tone === 'bad' ? 'destructive' : 'warn', size: 'xs', children: tone === 'bad' ? 'low' : 'watch' })
-            : null
+            className: 'font-semibold tabular-nums',
+            style: { color },
+            children: pct(remaining)
+          })
         ]
       }),
       jsx('div', {
-        className: 'h-1.5 w-full overflow-hidden rounded-[2px]',
+        className: 'h-1.5 w-full overflow-hidden rounded-[3px]',
         style: { background: 'var(--ui-stroke-secondary)' },
         children: jsx('div', {
-          className: 'h-full rounded-[2px]',
-          style: { width: `${Math.max(1, Math.min(100, remaining))}%`, background: 'var(--ui-accent)' }
+          className: 'h-full rounded-[3px]',
+          style: { width: `${Math.max(0, Math.min(100, Math.round(Number(remaining))))}%`, background: color }
         })
-      })
+      }),
+      reset || window.detail
+        ? jsxs('div', {
+            className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+            children: [
+              reset ? jsx('span', { title: when || undefined, children: reset }, 'reset') : null,
+              reset && window.detail ? ' · ' : null,
+              window.detail ? jsx('span', { children: window.detail }, 'detail') : null
+            ]
+          })
+        : null
     ]
   })
 }
 
-function ProviderCard({ provider, isHidden, tz }) {
-  const status = statusOf(provider)
+function ProviderCard({ provider, isHidden, pinned, tz }) {
   const windows = provider.quota?.windows || []
   const details = provider.quota?.details || []
+  const hero = firstWindowOf(provider)
+  const plan = provider.quota?.plan
 
   return jsxs('div', {
     className: cn(
-      'flex flex-col gap-2 rounded-[5px] border border-(--ui-stroke-secondary) p-3',
+      'group flex flex-col gap-3.5 rounded-[10px] border border-(--ui-stroke-secondary) p-4',
       isHidden && 'opacity-60'
     ),
     children: [
       jsxs('div', {
         className: 'flex items-center gap-2',
         children: [
-          jsx('span', { className: 'text-sm font-medium', children: provider.label }),
-          provider.quota?.plan
-            ? jsx(Badge, { variant: 'muted', size: 'xs', children: provider.quota.plan })
-            : null,
-          jsx(Badge, { variant: status.variant, size: 'xs', children: status.label }),
-          provider.active
-            ? jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', children: 'used recently' })
-            : null,
+          jsx('span', { className: 'text-[0.8125rem] font-semibold', children: provider.label }),
+          plan ? jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: plan }) : null,
           jsx('span', { className: 'flex-1' }),
-          jsx('button', {
-            type: 'button',
-            title: isHidden ? 'Show this provider again' : 'Hide this provider',
-            'aria-label': isHidden ? `Unhide ${provider.label}` : `Hide ${provider.label}`,
-            className: 'shrink-0 px-1 text-(--ui-text-quaternary) hover:text-(--ui-text-secondary)',
-            onClick: () => {
-              haptic('tap')
-              if (isHidden) unhideProvider(provider.id)
-              else hideProvider(provider.id)
-            },
-            children: jsx(Codicon, { name: isHidden ? 'eye' : 'close' })
+          jsxs('span', {
+            className: ACTION_CLASS,
+            children: [
+              isHidden
+                ? null
+                : jsx(IconButton, {
+                    title: pinned ? 'Shown in the status bar — click for Auto' : 'Show in the status bar',
+                    label: pinned ? `Stop pinning ${provider.label} to the status bar` : `Show ${provider.label} in the status bar`,
+                    icon: pinned ? 'pinned' : 'pin',
+                    active: pinned,
+                    onClick: () => selectChipProvider(pinned ? '' : provider.id)
+                  }, 'pin'),
+              jsx(HideButton, { provider, isHidden }, 'hide')
+            ]
           })
         ]
       }),
-      windows.map((window, index) => jsx(QuotaBar, { window, tz }, index)),
-      !provider.quota?.available && provider.quota?.unavailable_reason
-        ? jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', children: provider.quota.unavailable_reason })
+      hero
+        ? jsxs('div', {
+            className: 'flex items-baseline gap-2.5',
+            children: [
+              jsx('span', {
+                className: 'text-[30px] font-semibold leading-none tabular-nums',
+                style: { color: TONE_COLOR[toneFor(hero.remaining)] },
+                children: pct(hero.remaining)
+              }),
+              jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: `left · ${hero.window}` })
+            ]
+          })
         : null,
-      details.map((detail, index) =>
-        jsx('div', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', children: detail }, index)
-      )
+      windows.map((window, index) => jsx(QuotaWindow, { window, tz }, index)),
+      details.length
+        ? jsxs('details', {
+            className: 'border-t border-(--ui-stroke-secondary) pt-2 text-xs text-(--ui-text-tertiary)',
+            children: [
+              jsx('summary', { className: 'cursor-pointer text-(--ui-text-quaternary)', children: 'Details' }),
+              jsx('ul', {
+                className: 'mt-2 flex list-none flex-col gap-1 p-0',
+                children: details.map((detail, index) => jsx('li', { children: detail }, index))
+              })
+            ]
+          })
+        : null
+    ]
+  })
+}
+
+function NoQuotaRow({ provider, isHidden }) {
+  return jsxs('div', {
+    className: cn(
+      'group flex items-baseline gap-3 border-t border-(--ui-stroke-secondary) py-2 text-xs',
+      isHidden && 'opacity-60'
+    ),
+    children: [
+      jsx('span', { className: 'w-40 shrink-0 font-medium text-(--ui-text-secondary)', children: provider.label }),
+      jsx('span', { className: 'min-w-0 flex-1 text-(--ui-text-quaternary)', children: noQuotaReason(provider) }),
+      jsx('span', { className: ACTION_CLASS, children: jsx(HideButton, { provider, isHidden }) })
     ]
   })
 }
@@ -375,49 +478,12 @@ function ProfilePicker({ profiles, value, onSelect }) {
   })
 }
 
-/** Picks which provider the status-bar chip watches. AUTO_CHIP keeps the
- *  historical behaviour (worst window across all visible providers); a pinned
- *  provider shows its first window (the session window for Claude/Codex);
- *  hidden providers aren't offered because the chip skips them either way. */
-function ChipPicker({ providers, value, onSelect }) {
-  return jsxs(Select, {
-    value: value || AUTO_CHIP,
-    onValueChange: next => {
-      haptic('tap')
-      onSelect(next === AUTO_CHIP ? '' : next)
-    },
-    children: [
-      jsx(SelectTrigger, {
-        className: 'h-6 w-56 text-[0.6875rem]',
-        title: 'Which provider the status-bar chip shows',
-        'aria-label': 'Status bar chip provider',
-        children: jsx(SelectValue, {})
-      }),
-      jsx(SelectContent, {
-        children: [
-          jsx(SelectItem, { value: AUTO_CHIP, children: 'Auto (Lowest %)' }, AUTO_CHIP),
-          ...providers.map(provider =>
-            jsx(SelectItem, { value: provider.id, children: provider.label }, provider.id)
-          )
-        ]
-      })
-    ]
-  })
-}
-
-function PageHeader({ profiles, profile, setProfile, chipProviders, chipProvider, setChipProvider, isFetching, refetch, meta, hiddenCount, showHidden, setShowHidden }) {
+function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status, hiddenCount, showHidden, setShowHidden }) {
   return jsxs('div', {
-    className: 'flex flex-wrap items-center gap-2',
+    className: 'flex flex-wrap items-center gap-3',
     children: [
-      jsx('span', { className: 'text-sm font-medium', children: 'Quota Watch' }),
-      jsx('span', {
-        className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
-        children: 'AI subscription quota'
-      }),
-      jsx('span', {
-        className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
-        children: meta || ''
-      }),
+      jsx('span', { className: 'text-[0.9375rem] font-semibold', children: 'Quota Watch' }),
+      jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: status || '' }),
       jsx('span', { className: 'flex-1' }),
       hiddenCount > 0
         ? jsxs(Button, {
@@ -443,8 +509,6 @@ function PageHeader({ profiles, profile, setProfile, chipProviders, chipProvider
             children: 'Unhide all'
           })
         : null,
-      jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-quaternary)', children: 'Status Bar:' }),
-      jsx(ChipPicker, { providers: chipProviders, value: chipProvider, onSelect: setChipProvider }),
       jsx(ProfilePicker, { profiles, value: profile, onSelect: setProfile }),
       jsxs(Button, {
         variant: 'secondary',
@@ -470,19 +534,29 @@ function UsagePage() {
   const profiles = data?.profiles || []
   const tz = data?.timezone || ''
   const shownProfile = selected || data?.profile || ''
+  const allProviders = data?.providers || []
+  const trackedCount = allProviders.filter(provider => !hiddenIds.includes(provider.id) && isTracked(provider)).length
+  const updated = fmtClock(data?.generated_at, tz)
+  const status = data
+    ? [
+        shownProfile,
+        `${trackedCount} tracked`,
+        updated ? `updated ${updated}` : null,
+        error ? 'refresh failed' : null
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
   const header = jsx(PageHeader, {
     profiles,
     profile: shownProfile,
     setProfile: selectProfile,
-    chipProviders: (data?.providers || []).filter(provider => !hiddenIds.includes(provider.id)),
-    chipProvider,
-    setChipProvider: selectChipProvider,
     isFetching,
     refetch,
     hiddenCount: hiddenIds.length,
     showHidden,
     setShowHidden,
-    meta: data ? `fetched ${fmtWhen(data.generated_at, tz)} · probed in ${data.probe_seconds}s` : null
+    status
   })
 
   // The header (profile picker + refresh) renders in EVERY state.
@@ -511,15 +585,19 @@ function UsagePage() {
     })
   }
 
-  const providers = data.providers || []
+  const providers = allProviders
   const visible = providers.filter(provider => !hiddenIds.includes(provider.id))
   const hiddenProviders = providers.filter(provider => hiddenIds.includes(provider.id))
-  const live = visible.filter(provider => provider.quota?.available).length
+  // Hidden providers keep their normal place (dimmed) while the toggle is on.
+  const listed = showHidden ? providers : visible
+  const tracked = listed.filter(isTracked)
+  const untracked = listed.filter(provider => !isTracked(provider))
+  const isHiddenId = provider => hiddenIds.includes(provider.id)
 
   return jsxs(ScrollArea, {
     className: 'h-full',
     children: jsxs('div', {
-      className: 'flex flex-col gap-3 p-4',
+      className: 'flex flex-col gap-4 p-4',
       children: [
         header,
         error && data
@@ -537,33 +615,45 @@ function UsagePage() {
               className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
               children: 'This backend is running an older copy of the plugin (no per-profile data), so the profile picker is hidden — quit and relaunch the Hermes desktop app to load the current backend.'
             }),
+        tracked.length
+          ? jsx('div', {
+              className: 'grid gap-3',
+              style: { gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' },
+              children: tracked.map(provider =>
+                jsx(ProviderCard, {
+                  provider,
+                  isHidden: isHiddenId(provider),
+                  pinned: !isHiddenId(provider) && chipProvider === provider.id,
+                  tz
+                }, provider.id)
+              )
+            })
+          : null,
+        untracked.length
+          ? jsxs('div', {
+              className: 'flex flex-col',
+              children: [
+                jsx('div', {
+                  className: 'mb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-(--ui-text-quaternary)',
+                  children: 'No live quota'
+                }),
+                untracked.map(provider =>
+                  jsx(NoQuotaRow, { provider, isHidden: isHiddenId(provider) }, provider.id)
+                )
+              ]
+            })
+          : null,
+        listed.length === 0
+          ? jsx(EmptyState, {
+              title: providers.length ? 'Every provider is hidden' : 'No providers to show',
+              description: providers.length
+                ? `Use "Hidden ${hiddenProviders.length}" above to bring them back.`
+                : 'This profile has no provider credentials and no recent usage.'
+            })
+          : null,
         jsx('div', {
           className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
-          children: profiles.length > 1
-            ? `${providers.length} provider(s) in ${shownProfile || 'this profile'} · ${live} reporting live quota · switch profile above to inspect another`
-            : `${providers.length} provider(s) · ${live} reporting live quota`
-        }),
-        jsx(Separator, {}),
-        jsxs('div', {
-          className: 'flex flex-col gap-2',
-          children: [
-            visible.map((provider, index) => jsx(ProviderCard, { provider, tz }, index)),
-            showHidden
-              ? hiddenProviders.map((provider, index) => jsx(ProviderCard, { provider, isHidden: true, tz }, `hidden-${index}`))
-              : null,
-            visible.length === 0
-              ? jsx(EmptyState, {
-                  title: providers.length ? 'Every provider is hidden' : 'No providers to show',
-                  description: providers.length
-                    ? `Use "Hidden ${hiddenProviders.length}" above to bring them back.`
-                    : 'This profile has no provider credentials and no recent usage.'
-                })
-              : null
-          ]
-        }),
-        jsx('div', {
-          className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
-          children: '✕ on a card hides that provider (persisted, and excluded from the status-bar chip) · quota comes from each provider\'s own API using this profile\'s credentials.'
+          children: 'Pin a card to choose the status-bar provider; ✕ hides a provider.'
         })
       ]
     })
@@ -613,14 +703,7 @@ function UsageChip() {
         jsx('span', {
           'aria-hidden': true,
           className: 'inline-block size-1.5 rounded-full',
-          style: {
-            background:
-              tone === 'bad'
-                ? 'var(--ui-accent)'
-                : tone === 'warn'
-                  ? 'var(--ui-text-secondary)'
-                  : 'var(--ui-text-quaternary)'
-          }
+          style: { background: error || !shown ? 'var(--ui-text-quaternary)' : TONE_COLOR[tone] }
         }),
         jsx('span', { children: label })
       ]
