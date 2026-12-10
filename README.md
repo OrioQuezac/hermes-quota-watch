@@ -92,7 +92,9 @@ Relaunch the app (or restart the gateway) after enabling.
 
 ## Profiles
 
-The header picker lists **every profile on this machine** and probes the selected one:
+The header picker lists **every profile on this machine where the plugin is enabled**
+(`plugins.enabled` contains `quota-watch`; the picker is hidden when only one qualifies) and
+probes the selected one:
 ``GET /usage?profile=<name>`` runs the quota probes with that profile's `HERMES_HOME`
 bound through `hermes_constants`' context-local override, and the profile's whole scope
 (home + secrets) bound with `bind_profile_scope`, so credentials, `auth.json` and `.env`

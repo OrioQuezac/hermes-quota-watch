@@ -32,7 +32,7 @@ import {
   useValue
 } from '@hermes/plugin-sdk'
 import { jsx, jsxs } from 'react/jsx-runtime'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const ID = 'quota-watch'
 const ROUTE = '/quota-watch'
@@ -241,6 +241,34 @@ function usagePath(profile, refresh) {
   if (profile) params.push(`profile=${encodeURIComponent(profile)}`)
   if (refresh) params.push('refresh=1')
   return params.length ? `/usage?${params.join('&')}` : '/usage'
+}
+
+/** The profile list comes from the server's own backend (no `?profile=`), so it survives a failing selected profile. */
+function useProfiles() {
+  return useQuery({
+    queryKey: ['quota-watch', 'profiles'],
+    queryFn: () => rest('/profiles'),
+    refetchOnMount: 'always',
+    staleTime: 30_000,
+    retry: 1
+  })
+}
+
+/**
+ * Selected profile resolved against the enabled list: a stored profile that is missing or
+ * disabled falls back to the server profile ('') and the stored value is cleared.
+ */
+function useProfileSelection() {
+  const stored = useValue($profile)
+  const { data } = useProfiles()
+  const rows = Array.isArray(data?.profiles) ? data.profiles : null
+  const enabled = rows ? rows.filter(row => row.plugin_enabled) : []
+  const server = rows ? rows.find(row => row.is_server) || null : null
+  const invalid = Boolean(stored && rows && !enabled.some(row => row.name === stored))
+  useEffect(() => {
+    if (invalid) selectProfile('')
+  }, [invalid])
+  return { selected: invalid ? '' : stored, enabled, server }
 }
 
 function useUsage(profile, intervalMs) {
@@ -478,7 +506,8 @@ function NoQuotaRow({ provider, isHidden }) {
 }
 
 function ProfilePicker({ profiles, value, onSelect }) {
-  if (!profiles.length) return null
+  // Nothing to choose between with a single enabled profile.
+  if (profiles.length < 2) return null
   return jsxs(Select, {
     value: value || undefined,
     onValueChange: onSelect,
@@ -544,13 +573,12 @@ function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status
 function UsagePage() {
   const [showHidden, setShowHidden] = useState(false)
   const hiddenIds = useValue($hidden)
-  const selected = useValue($profile)
+  const { selected, enabled: profiles, server } = useProfileSelection()
   const { data, error, isFetching, refetch } = useUsage(selected, REFRESH_PAGE_MS)
 
   const chipProvider = useValue($chipProvider)
-  const profiles = data?.profiles || []
   const tz = data?.timezone || ''
-  const shownProfile = selected || data?.profile || ''
+  const shownProfile = selected || server?.name || data?.profile || ''
   const allProviders = data?.providers || []
   const trackedCount = allProviders.filter(provider => !hiddenIds.includes(provider.id) && isTracked(provider)).length
   const updated = fmtClock(data?.generated_at, tz)
@@ -584,8 +612,18 @@ function UsagePage() {
         header,
         jsx(ErrorState, {
           title: 'Could not load usage',
-          description: `Could not load quota data. A "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable quota-watch, then relaunch the app).`,
-          children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
+          description: selected && server && selected !== server.name
+            ? `Could not load quota data for "${selected}". The plugin is probably not enabled for that profile: run "hermes --profile ${selected} plugins enable quota-watch", then relaunch the app.`
+            : 'Could not load quota data. Check that the Hermes backend is running, then retry.',
+          children: jsxs('div', {
+            className: 'flex items-center gap-2',
+            children: [
+              jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' }),
+              selected && server && selected !== server.name
+                ? jsx(Button, { variant: 'secondary', onClick: () => selectProfile(''), children: `Back to ${server.name}` })
+                : null
+            ]
+          })
         })
       ]
     })
@@ -679,7 +717,7 @@ function UsagePage() {
 
 function UsageChip() {
   const hiddenIds = useValue($hidden)
-  const selected = useValue($profile)
+  const { selected } = useProfileSelection()
   const pinnedId = useValue($chipProvider)
   const { data, error } = useUsage(selected, REFRESH_CHIP_MS)
 

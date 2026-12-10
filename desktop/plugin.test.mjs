@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 // Exercise the registered chip with SDK/React stubs, not provider credentials or
 // the Python backend. These are rendering tests, not polling/lifecycle tests.
-async function chipHarness(initialQuery, saved = {}) {
+async function chipHarness(initialQuery, saved = {}, profilesQuery = { data: undefined }) {
   let query = initialQuery
   let queryOptions = null
   const contributions = []
@@ -23,7 +23,11 @@ async function chipHarness(initialQuery, saved = {}) {
     cn: (...values) => values.filter(Boolean).join(' '),
     haptic() {},
     host: { state: { profile: atom('default') }, navigate: route => navigations.push(route) },
-    useQuery: options => { queryOptions = options; return query },
+    useQuery: options => {
+      if (options.queryKey?.[1] === 'profiles') return profilesQuery
+      queryOptions = options
+      return query
+    },
     useValue: value => value.get(),
     ROUTES_AREA: 'routes',
     SIDEBAR_NAV_AREA: 'sidebar.nav',
@@ -37,7 +41,7 @@ async function chipHarness(initialQuery, saved = {}) {
   const imports = {
     '@hermes/plugin-sdk': sdk,
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    react: { useState: initial => [initial, () => {}] }
+    react: { useState: initial => [initial, () => {}], useEffect: fn => { fn() } }
   }
   await module.link(specifier => {
     assert.ok(Object.hasOwn(imports, specifier), `Unexpected import: ${specifier}`)
@@ -253,4 +257,64 @@ test('page: pin button pins the provider for the chip and a second click returns
   pinButton()[0].props.onClick()
   assert.deepEqual(harness.storageSets.at(-1), ['chip-provider-v1', ''])
   assert.equal(pinButton()[0].props.title, 'Show in the status bar')
+})
+
+// ------------------------------------------------------------ profiles
+
+const profileRows = () => [
+  { name: 'default', is_default: true, is_server: true, plugin_enabled: true },
+  { name: 'work', is_server: false, plugin_enabled: true },
+  { name: 'coach', is_server: false, plugin_enabled: false },
+  { name: 'sparky', is_server: false, plugin_enabled: false }
+]
+const pickerOf = tree => findAll(tree, n => n.type === 'Select')
+
+test('page: picker lists only profiles where the plugin is enabled', async () => {
+  const harness = await chipHarness({ data: pageData() }, {}, { data: { profiles: profileRows() } })
+  const picker = pickerOf(harness.renderPage())
+  assert.equal(picker.length, 1)
+  const items = findAll(picker[0], n => n.type === 'SelectItem')
+  assert.deepEqual(items.map(n => n.props.value), ['default', 'work'])
+})
+
+test('page: picker is hidden when only one profile is enabled', async () => {
+  const rows = profileRows().filter(row => row.name !== 'work')
+  const harness = await chipHarness({ data: pageData() }, {}, { data: { profiles: rows } })
+  assert.equal(pickerOf(harness.renderPage()).length, 0)
+})
+
+test('a stored disabled profile falls back to the server profile and clears the stored value', async () => {
+  const saved = { 'selected-profile-v1': 'coach' }
+  const harness = await chipHarness({ data: pageData() }, saved, { data: { profiles: profileRows() } })
+  harness.renderPage()
+  assert.deepEqual(harness.storageSets.at(-1), ['selected-profile-v1', ''])
+  assert.equal(harness.queryOptions().queryKey[2], 'server')
+})
+
+test('a stored enabled profile is kept', async () => {
+  const saved = { 'selected-profile-v1': 'work' }
+  const harness = await chipHarness({ data: pageData() }, saved, { data: { profiles: profileRows() } })
+  harness.renderPage()
+  assert.equal(harness.storageSets.length, 0)
+  assert.equal(harness.queryOptions().queryKey[2], 'work')
+})
+
+test('error state for a non-server profile offers Back to the server profile', async () => {
+  const saved = { 'selected-profile-v1': 'work' }
+  const harness = await chipHarness({ data: undefined, error: new Error('404') }, saved, { data: { profiles: profileRows() } })
+  const tree = harness.renderPage()
+  const description = findAll(tree, n => n.type === 'ErrorState')[0].props.description
+  assert.match(description, /hermes --profile work plugins enable quota-watch/)
+  assert.doesNotMatch(description, /404/)
+  assert.equal(pickerOf(tree).length, 1, 'picker stays populated in the error state')
+  const back = findAll(tree, n => n.type === 'Button' && n.props.children === 'Back to default')
+  assert.equal(back.length, 1)
+  back[0].props.onClick()
+  assert.deepEqual(harness.storageSets.at(-1), ['selected-profile-v1', ''])
+})
+
+test('error state for the server profile has no Back button', async () => {
+  const harness = await chipHarness({ data: undefined, error: new Error('x') }, {}, { data: { profiles: profileRows() } })
+  const tree = harness.renderPage()
+  assert.equal(findAll(tree, n => typeof n.props?.children === 'string' && n.props.children.startsWith('Back to')).length, 0)
 })
