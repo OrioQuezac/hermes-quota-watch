@@ -673,7 +673,8 @@ def _configured_providers() -> set[str]:
 def _timezone_name() -> str:
     """The active profile's configured IANA timezone, or ``""`` (server-local).
 
-    Hermes already resolves this one way everywhere — ``HERMES_TIMEZONE``, then
+    Hermes already resolves this one way everywhere — ``HERMES_TIMEZONE`` (ignored on a
+    multiplexing gateway, where the env var only holds the default profile's value), then
     ``timezone`` in the profile's ``config.yaml``, then server-local — so reuse
     that resolver rather than teaching the UI a second rule. ``""`` is a real
     answer: it tells the desktop to fall back to the machine's own zone.

@@ -24,8 +24,9 @@ so the fork now lives on under its own name. Compared with upstream, Leeway adds
 - **Stale chip** after a failed refresh (upstream PR #7 by Rybi87).
 - **Times in the profile's timezone** instead of a hardcoded IST (upstream PR #5 by DamagedDingo).
 
-Timestamps use the profile's **Hermes timezone** — `timezone` in that profile's
-`config.yaml`, else `HERMES_TIMEZONE`, else the machine's own zone — and carry the
+Timestamps use the profile's **Hermes timezone**: `HERMES_TIMEZONE` when set (ignored on a
+multiplexing gateway, where only the profile's own setting counts), else `timezone` in that
+profile's `config.yaml`, else the machine's own zone. They carry the
 abbreviation `Intl` reports for that zone (`AEDT`, `GMT+11`, …), never a fixed one.
 
 | Provider | Live quota endpoint |
@@ -58,8 +59,9 @@ The package has two halves, and each is enabled in its own place:
 - **Python half (backend routes)** — enabled through `plugins.enabled`; `--enable` above does
   it. Backend routes mount at gateway/web-server start, so **restart the gateway** after
   every install or update.
-- **Desktop half (page, nav entry, chip)** — enable it in
-  **Settings → Plugins → Desktop plugins**.
+- **Desktop half (page, nav entry, chip)** — switch it on in the **Desktop** column of
+  **Capabilities → Plugins** (in the redesigned app: **Hermes Market → Plugins**). Older
+  *Settings → Plugins* links redirect there. Toggles apply live.
 
 Leeway works in the native **Desktop app** and the **Webapp** (`hermes webapp`). It does
 **not** work in the deprecated `hermes dashboard` surface, which does not load desktop plugins.
@@ -121,7 +123,8 @@ machine's own. Responses are cached in-process for 60s per profile; `refresh=1` 
 
 ## Privacy
 
-- Read-only. Nothing is written except the plugin's own cache and the two UI prefs.
+- Read-only. Nothing is written except the plugin's own cache and the three UI prefs
+  (`hidden-providers-v1`, `selected-profile-v1`, `chip-provider-v1`).
 - Credentials are resolved in-process and **never serialized**; the wire carries
   `configured: true/false` and a source label only.
 - The only outbound calls are the provider quota endpoints above.
