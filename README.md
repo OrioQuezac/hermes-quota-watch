@@ -143,3 +143,6 @@ node --experimental-vm-modules --test desktop/plugin.test.mjs
 ```
 
 The tests run the registered chip against SDK/React stubs; they contact no provider.
+
+CI runs these tests, plus syntax checks of `desktop/plugin.js`, the Python files and
+`manifest.json`, on every push and pull request (`.github/workflows/ci.yml`).
