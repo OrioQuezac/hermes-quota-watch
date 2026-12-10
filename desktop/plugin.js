@@ -304,10 +304,26 @@ function noQuotaReason(provider) {
 // Action buttons are subtle and fully visible on card hover or keyboard focus.
 const ACTION_CLASS =
   'flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100'
-const ICON_BUTTON_CLASS =
-  'grid size-6 place-items-center rounded-[5px] text-(--ui-text-tertiary) hover:bg-(--ui-stroke-secondary) hover:text-(--ui-text-primary) focus-visible:opacity-100'
+// Hidden items dim their content only; the actions stay fully visible so Unhide is easy to find.
+const ACTION_CLASS_HIDDEN = 'flex shrink-0 items-center gap-0.5'
+const DIM_STYLE = { opacity: 0.6 }
 
-function IconButton({ title, label, icon, onClick, active }) {
+/** Real pushpin (the app's `pin` Codicon is swapped for a map marker). */
+function PinIcon() {
+  return jsx('svg', {
+    width: 14,
+    height: 14,
+    viewBox: '0 0 16 16',
+    fill: 'currentColor',
+    'aria-hidden': true,
+    children: jsx('path', { d: 'M9.8 1.5 14.5 6.2l-1.1 1.1-.9-.3-2.4 2.4.3 2.9-1.1 1.1L6.7 10.8 3 14.5l-1-.1L1.9 13l3.7-3.7L3 6.7l1.1-1.1 2.9.3 2.4-2.4-.3-.9z' })
+  })
+}
+
+const ICON_BUTTON_CLASS =
+  'grid size-6 place-items-center rounded-[5px] text-(--ui-text-tertiary) hover:bg-(--ui-bg-tertiary) hover:text-(--ui-text-primary) focus-visible:opacity-100'
+
+function IconButton({ title, label, icon, glyph, onClick, active }) {
   return jsx('button', {
     type: 'button',
     title,
@@ -318,7 +334,7 @@ function IconButton({ title, label, icon, onClick, active }) {
       haptic('tap')
       onClick()
     },
-    children: jsx(Codicon, { name: icon })
+    children: glyph || jsx(Codicon, { name: icon })
   })
 }
 
@@ -388,26 +404,24 @@ function ProviderCard({ provider, isHidden, pinned, tz }) {
   const plan = provider.quota?.plan
 
   return jsxs('div', {
-    className: cn(
-      'group flex flex-col gap-3.5 rounded-[10px] border border-(--ui-stroke-secondary) p-4',
-      isHidden && 'opacity-60'
-    ),
+    className: 'group flex flex-col gap-3.5 rounded-[10px] border border-(--ui-stroke-secondary) p-4',
+    style: { background: 'var(--ui-bg-card)' },
     children: [
       jsxs('div', {
         className: 'flex items-center gap-2',
         children: [
-          jsx('span', { className: 'text-[0.8125rem] font-semibold', children: provider.label }),
-          plan ? jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', children: plan }) : null,
+          jsx('span', { className: 'text-[0.8125rem] font-semibold', style: isHidden ? DIM_STYLE : undefined, children: provider.label }),
+          plan ? jsx('span', { className: 'text-[0.6875rem] text-(--ui-text-tertiary)', style: isHidden ? DIM_STYLE : undefined, children: plan }) : null,
           jsx('span', { className: 'flex-1' }),
           jsxs('span', {
-            className: ACTION_CLASS,
+            className: isHidden ? ACTION_CLASS_HIDDEN : ACTION_CLASS,
             children: [
               isHidden
                 ? null
                 : jsx(IconButton, {
                     title: pinned ? 'Shown in the status bar — click for Auto' : 'Show in the status bar',
                     label: pinned ? `Stop pinning ${provider.label} to the status bar` : `Show ${provider.label} in the status bar`,
-                    icon: pinned ? 'pinned' : 'pin',
+                    glyph: jsx(PinIcon, {}),
                     active: pinned,
                     onClick: () => selectChipProvider(pinned ? '' : provider.id)
                   }, 'pin'),
@@ -419,19 +433,25 @@ function ProviderCard({ provider, isHidden, pinned, tz }) {
       hero
         ? jsxs('div', {
             className: 'flex items-baseline gap-2.5',
+            style: isHidden ? DIM_STYLE : undefined,
             children: [
               jsx('span', {
-                className: 'text-[30px] font-semibold leading-none tabular-nums',
-                style: { color: TONE_COLOR[toneFor(hero.remaining)] },
+                className: 'font-semibold leading-none tabular-nums',
+                style: { fontSize: 30, color: TONE_COLOR[toneFor(hero.remaining)] },
                 children: pct(hero.remaining)
               }),
               jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: `left · ${hero.window}` })
             ]
           })
         : null,
-      windows.map((window, index) => jsx(QuotaWindow, { window, tz }, index)),
+      jsx('div', {
+        className: 'flex flex-col gap-3.5',
+        style: isHidden ? DIM_STYLE : undefined,
+        children: windows.map((window, index) => jsx(QuotaWindow, { window, tz }, index))
+      }),
       details.length
         ? jsxs('details', {
+            style: isHidden ? DIM_STYLE : undefined,
             className: 'border-t border-(--ui-stroke-secondary) pt-2 text-xs text-(--ui-text-tertiary)',
             children: [
               jsx('summary', { className: 'cursor-pointer text-(--ui-text-quaternary)', children: 'Details' }),
@@ -448,14 +468,11 @@ function ProviderCard({ provider, isHidden, pinned, tz }) {
 
 function NoQuotaRow({ provider, isHidden }) {
   return jsxs('div', {
-    className: cn(
-      'group flex items-baseline gap-3 border-t border-(--ui-stroke-secondary) py-2 text-xs',
-      isHidden && 'opacity-60'
-    ),
+    className: 'group flex items-baseline gap-3 border-t border-(--ui-stroke-secondary) py-2 text-xs',
     children: [
-      jsx('span', { className: 'w-40 shrink-0 font-medium text-(--ui-text-secondary)', children: provider.label }),
-      jsx('span', { className: 'min-w-0 flex-1 text-(--ui-text-quaternary)', children: noQuotaReason(provider) }),
-      jsx('span', { className: ACTION_CLASS, children: jsx(HideButton, { provider, isHidden }) })
+      jsx('span', { className: 'w-40 shrink-0 font-medium text-(--ui-text-secondary)', style: isHidden ? DIM_STYLE : undefined, children: provider.label }),
+      jsx('span', { className: 'min-w-0 flex-1 text-(--ui-text-quaternary)', style: isHidden ? DIM_STYLE : undefined, children: noQuotaReason(provider) }),
+      jsx('span', { className: isHidden ? ACTION_CLASS_HIDDEN : ACTION_CLASS, children: jsx(HideButton, { provider, isHidden }) })
     ]
   })
 }
@@ -567,7 +584,7 @@ function UsagePage() {
         header,
         jsx(ErrorState, {
           title: 'Could not load usage',
-          description: `${error?.message || error} — a "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable quota-watch, then relaunch the app).`,
+          description: `Could not load quota data. A "Plugin not found" here means the backend is not enabled for this profile (hermes --profile <name> plugins enable quota-watch, then relaunch the app).`,
           children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
         })
       ]
@@ -603,7 +620,7 @@ function UsagePage() {
         error && data
           ? jsx('div', {
               className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
-              children: `Showing the last good response — the refresh failed: ${error?.message || error}`
+              children: `Showing the last good response — refresh failed.`
             })
           : null,
         // A backend started before this plugin version still serves the old
