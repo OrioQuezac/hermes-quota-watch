@@ -535,7 +535,7 @@ function UsageChip() {
   const hiddenIds = useValue($hidden)
   const selected = useValue($profile)
   const pinnedId = useValue($chipProvider)
-  const { data } = useUsage(selected, REFRESH_CHIP_MS)
+  const { data, error } = useUsage(selected, REFRESH_CHIP_MS)
 
   // A pin only wins while it resolves to a visible provider with a numeric
   // window; hidden, absent for this profile, or quota-less falls back to AUTO
@@ -543,12 +543,20 @@ function UsageChip() {
   const visible = (data?.providers || []).filter(provider => !(hiddenIds || []).includes(provider.id))
   const pinned = pinnedId ? visible.find(provider => provider.id === pinnedId) : null
   const shown = (pinned ? firstWindowOf(pinned) : null) || worstRemaining(data, hiddenIds)
-  const tone = toneFor(shown ? shown.remaining : null)
-  const detail = shown
+  // React Query retains the last successful data after a failed refetch. Keep
+  // that value useful, but do not present it as a current quota reading.
+  const tone = toneFor(!error && shown ? shown.remaining : null)
+  const quotaDetail = shown
     ? [shown.provider, shown.window ? `${shown.window} window` : null, resetLabel(shown.reset_at)]
         .filter(Boolean)
         .join(' · ')
     : 'AI usage'
+  const detail = error
+    ? `${quotaDetail} · ${shown ? 'stale' : 'unavailable'} — refresh failed`
+    : quotaDetail
+  const label = shown
+    ? `${pct(shown.remaining)} · ${shown.provider}${error ? ' (stale)' : ''}`
+    : error ? 'AI usage unavailable' : data ? 'AI usage' : 'AI usage…'
 
   return jsx('button', {
     type: 'button',
@@ -574,7 +582,7 @@ function UsageChip() {
                   : 'var(--ui-text-quaternary)'
           }
         }),
-        jsx('span', { children: shown ? `${pct(shown.remaining)} · ${shown.provider}` : data ? 'AI usage' : 'AI usage…' })
+        jsx('span', { children: label })
       ]
     })
   })

@@ -102,3 +102,21 @@ Responses are cached in-process for 60s per profile; `refresh=1` bypasses.
 - Credentials are resolved in-process and **never serialized**; the wire carries
   `configured: true/false` and a source label only.
 - The only outbound calls are the provider quota endpoints above.
+
+## Failed refreshes
+
+If a status-chip refresh fails, a retained percentage is marked **(stale)** and
+its indicator becomes neutral; the tooltip says the refresh failed. With no
+retained number the chip reads **AI usage unavailable**. A later successful
+response clears this. It reports a failed plugin-backend read, not the freshness
+of each upstream provider.
+
+## Desktop rendering tests
+
+With Node.js 20 or later, from the repository root (no npm install):
+
+```bash
+node --experimental-vm-modules --test desktop/plugin.test.mjs
+```
+
+The tests run the registered chip against SDK/React stubs; they contact no provider.
