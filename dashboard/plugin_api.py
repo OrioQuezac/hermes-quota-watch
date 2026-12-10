@@ -7,8 +7,9 @@ Read-only live subscription-quota aggregation, per Hermes profile:
 * ``GET /profiles`` — the profiles this backend can reach (local machine).
 * ``GET /health`` — mount probe.
 
-Every probe runs with the *target profile's* ``HERMES_HOME`` bound through
-``hermes_constants``' context-local override, which is per-thread — so one
+Every probe runs with the *target profile's* whole scope (``HERMES_HOME``
+plus secrets) bound through ``hermes_constants``' context-local override and
+``bind_profile_scope``, which is per-thread — so one
 request can resolve another profile's credentials without touching the server's
 own. Secrets are resolved in-process and never serialized: the wire carries
 ``configured``/``source`` labels only.
@@ -661,8 +662,14 @@ def _configured_providers() -> set[str]:
         except Exception:  # noqa: BLE001
             log.debug("credential pool read failed for %s", provider, exc_info=True)
         env_hint = _ENV_HINTS.get(provider)
-        if env_hint and os.environ.get(env_hint):
-            configured.add(provider)
+        if env_hint:
+            try:
+                from agent.secret_scope import get_secret
+
+                if get_secret(env_hint):
+                    configured.add(provider)
+            except Exception:  # noqa: BLE001 — unscoped/unavailable means not configured
+                log.debug("secret lookup unavailable for %s", provider)
     return configured
 
 

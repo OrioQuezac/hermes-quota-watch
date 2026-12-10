@@ -82,8 +82,9 @@ Relaunch the app (or restart the gateway) after enabling.
 
 The header picker lists **every profile on this machine** and probes the selected one:
 ``GET /usage?profile=<name>`` runs the quota probes with that profile's `HERMES_HOME`
-bound through `hermes_constants`' context-local override, so credentials, `auth.json`
-and `.env` resolve for that profile — not the server's own. The chip follows the same
+bound through `hermes_constants`' context-local override, and the profile's whole scope
+(home + secrets) bound with `bind_profile_scope`, so credentials, `auth.json` and `.env`
+resolve for that profile — not the server's own. The chip follows the same
 selection, and the choice is persisted plugin-scoped.
 
 Honest limits:
@@ -92,8 +93,9 @@ Honest limits:
   reached over Tailscale/SSH) cannot be read from this backend — the plugin's REST door
   is profile-scoped to the serving machine, and the SDK exposes no cross-gateway route
   to a plugin's own backend.
-- Credential lookup uses the profile's own home first and falls back to the server
-  process environment (exactly how Hermes itself resolves them for that profile).
+- Credential lookup is profile-scoped through Hermes' secret scope: a missing key falls
+  back to the process environment only for the server's own profile; any other selected
+  profile resolves to nothing, even without `gateway.multiplex_profiles`.
 - Probes bind the selected profile's secret scope, so they also work when the Webapp is
   served by a multiplexing gateway (`gateway.multiplex_profiles: true`).
 
