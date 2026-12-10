@@ -34,6 +34,10 @@ estimates. Credentials are resolved in-process and never serialized.
   context.
 - Times use the profile's timezone, never a hardcoded one.
 - Desktop UI uses theme variables, never hardcoded colors.
+- The app compiles only the Tailwind classes present in its own sources: use a class only if
+  it already appears in `apps/desktop/src`, otherwise use an inline `style`. Under the
+  redesigned shell, `Codicon` names may be swapped for pixel icons (`pin` becomes a map
+  marker); draw an inline SVG when the exact glyph matters.
 - No new dependencies; the node tests need no npm install. Do not weaken test assertions.
 - Conventional Commits; README claims must match the code.
 

@@ -125,6 +125,27 @@ def _server_home() -> Path:
         return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
 
 
+_PLUGIN_ID = "quota-watch"
+
+
+def _plugin_enabled_in(path: Path) -> bool:
+    """Whether the profile at ``path`` lists this plugin in ``plugins.enabled``."""
+    try:
+        import yaml
+
+        with open(path / "config.yaml", encoding="utf-8-sig") as fh:
+            cfg = yaml.safe_load(fh) or {}
+        plugins = cfg.get("plugins") or {}
+        enabled = plugins.get("enabled")
+        disabled = plugins.get("disabled")
+        if isinstance(disabled, list) and _PLUGIN_ID in disabled:
+            return False  # plugins.disabled wins over plugins.enabled in Hermes
+        return isinstance(enabled, list) and _PLUGIN_ID in enabled
+    except Exception:  # noqa: BLE001 - unreadable config means "not enabled"
+        log.debug("could not read plugins.enabled for %s", path, exc_info=True)
+        return False
+
+
 def _profile_rows() -> list[dict[str, Any]]:
     """Every local profile this backend can probe, default first."""
     server_home = _server_home()
@@ -147,12 +168,14 @@ def _profile_rows() -> list[dict[str, Any]]:
                 "is_default": bool(getattr(info, "is_default", False)),
                 "is_server": path == server_home,
                 "gateway_running": bool(getattr(info, "gateway_running", False)),
+                # The server's own row is always enabled: it is serving this request.
+                "plugin_enabled": path == server_home or _plugin_enabled_in(path),
             })
     except Exception:  # noqa: BLE001 - never fail the page because profile listing broke
         log.debug("profile enumeration failed", exc_info=True)
     if not rows:
         rows = [{"name": "default", "path": str(server_home), "is_default": True,
-                 "is_server": True, "gateway_running": False}]
+                 "is_server": True, "gateway_running": False, "plugin_enabled": True}]
     rows.sort(key=lambda row: (not row["is_default"], row["name"].lower()))
     return rows
 
