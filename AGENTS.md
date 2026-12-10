@@ -40,6 +40,9 @@ estimates. Credentials are resolved in-process and never serialized.
   marker); draw an inline SVG when the exact glyph matters.
 - No new dependencies; the node tests need no npm install. Do not weaken test assertions.
 - Conventional Commits; README claims must match the code.
+- Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`
+  (Keep a Changelog: Added / Changed / Fixed / Removed), in the same PR. Don't bump the
+  version: releases are the maintainer's job (see `CONTRIBUTING.md`).
 
 ## Verify
 

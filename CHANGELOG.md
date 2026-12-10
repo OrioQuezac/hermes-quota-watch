@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   listed under **No live quota** with the reason.
 - The status-bar provider is now chosen by pinning a card; a pinned provider shows its first
   (session) window instead of its worst one.
-- The profile picker lists only profiles where the plugin is enabled, and lets you go back to
-  the previous profile.
+- The profile picker lists only profiles where the plugin is enabled, and an error on another
+  profile offers a way back to the server's profile.
 - Quota is no longer shown from the previous profile while another profile loads.
 - Times are shown in the profile's timezone instead of a hardcoded IST (ported from upstream
   PR #5 by DamagedDingo).
