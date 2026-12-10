@@ -1,7 +1,7 @@
 # Add quota-watch to the plugin catalog
 
 Adds one file, `plugin-catalog/quota-watch.yaml`, pinned to the `v2.0.0` release commit of
-REPLACE_WITH_PUBLIC_REPO_URL.
+https://github.com/OrioQuezac/hermes-quota-watch.
 
 ## What the plugin does
 
@@ -55,7 +55,7 @@ Full list: `CHANGELOG.md` (2.0.0).
 ## Verify locally
 
 ```bash
-hermes plugins install REPLACE_WITH_PUBLIC_REPO_URL --enable
+hermes plugins install https://github.com/OrioQuezac/hermes-quota-watch --enable
 hermes plugins validate ~/.hermes/plugins/quota-watch
 ```
 
