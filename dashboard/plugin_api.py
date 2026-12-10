@@ -7,8 +7,9 @@ Read-only live subscription-quota aggregation, per Hermes profile:
 * ``GET /profiles`` — the profiles this backend can reach (local machine).
 * ``GET /health`` — mount probe.
 
-Every probe runs with the *target profile's* ``HERMES_HOME`` bound through
-``hermes_constants``' context-local override, which is per-thread — so one
+Every probe runs with the *target profile's* whole scope (``HERMES_HOME``
+plus secrets) bound through ``hermes_constants``' context-local override and
+``bind_profile_scope``, which is per-thread — so one
 request can resolve another profile's credentials without touching the server's
 own. Secrets are resolved in-process and never serialized: the wire carries
 ``configured``/``source`` labels only.
