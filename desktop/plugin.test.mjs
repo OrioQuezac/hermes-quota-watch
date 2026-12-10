@@ -138,3 +138,15 @@ test('a pinned provider shows its first window, not its worst', async () => {
   assert.equal(labelOf(harness.render()), '80% · Claude')
   assert.match(harness.render().props.title, /Current session window/)
 })
+
+test('reset time renders in the payload timezone; empty or invalid zone falls back without throwing', async () => {
+  const win = { label: 'Weekly', remaining_percent: 50, reset_at: '2030-01-15T12:00:00Z' }
+  const data = timezone => ({ timezone, providers: [{ id: 'anthropic', label: 'Claude', quota: { available: true, windows: [win] } }] })
+  const tokyo = await chipHarness({ data: data('Asia/Tokyo') })
+  assert.match(tokyo.render().props.title, /09:00\s?pm.*(JST|GMT\+9|UTC\+9)/i)
+  assert.doesNotMatch(tokyo.render().props.title, /IST/)
+  for (const tz of ['', 'Not/AZone']) {
+    const harness = await chipHarness({ data: data(tz) })
+    assert.match(harness.render().props.title, /resets in .* · /)
+  }
+})
