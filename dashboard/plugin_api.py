@@ -117,12 +117,9 @@ def _run_in_home(home: Optional[Path], fn: Callable[[], Any]) -> Any:
 
 
 def _server_home() -> Path:
-    try:
-        from hermes_constants import get_process_hermes_home
+    from hermes_constants import get_process_hermes_home
 
-        return Path(get_process_hermes_home())
-    except Exception:  # noqa: BLE001
-        return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    return Path(get_process_hermes_home())
 
 
 _PLUGIN_ID = "quota-watch"
@@ -131,10 +128,10 @@ _PLUGIN_ID = "quota-watch"
 def _plugin_enabled_in(path: Path) -> bool:
     """Whether the profile at ``path`` lists this plugin in ``plugins.enabled``."""
     try:
-        import yaml
+        from hermes_yaml import safe_load
 
         with open(path / "config.yaml", encoding="utf-8-sig") as fh:
-            cfg = yaml.safe_load(fh) or {}
+            cfg = safe_load(fh.read()) or {}
         plugins = cfg.get("plugins") or {}
         enabled = plugins.get("enabled")
         disabled = plugins.get("disabled")
@@ -180,20 +177,23 @@ def _profile_rows() -> list[dict[str, Any]]:
     return rows
 
 
-def _resolve_profile(name: Optional[str]) -> tuple[Optional[Path], Optional[str], Optional[str]]:
-    """``(home, resolved_name, error)`` — ``home=None`` means the server's own profile."""
+def _resolve_profile(name: Optional[str]) -> tuple[Optional[Path], Optional[str], Optional[str], int]:
+    """``(home, resolved_name, error, status)`` — ``status`` is the HTTP code for ``error``."""
     wanted = str(name or "").strip()
     rows = _profile_rows()
     if not wanted:
         for row in rows:
             if row["is_server"]:
-                return Path(row["path"]), row["name"], None
-        return None, None, None
+                return Path(row["path"]), row["name"], None, 200
+        return None, None, None, 200
     for row in rows:
         if row["name"] == wanted:
-            return Path(row["path"]), row["name"], None
+            if not row["plugin_enabled"]:
+                # Never bind another profile's credentials without its own opt-in.
+                return None, None, f"Quota Watch is not enabled for profile {wanted!r}.", 403
+            return Path(row["path"]), row["name"], None, 200
     known = ", ".join(row["name"] for row in rows)
-    return None, None, f"Unknown profile {wanted!r} on this machine (known: {known})"
+    return None, None, f"Unknown profile {wanted!r} on this machine (known: {known})", 404
 
 
 # --------------------------------------------------------------------------
@@ -248,12 +248,9 @@ def _active_providers(days: int = _ACTIVITY_WINDOW_DAYS) -> tuple[set[str], dict
 
 
 def _hermes_home() -> Path:
-    try:
-        from hermes_constants import get_hermes_home
+    from hermes_constants import get_hermes_home
 
-        return Path(get_hermes_home())
-    except Exception:  # noqa: BLE001
-        return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    return Path(get_hermes_home())
 
 
 # --------------------------------------------------------------------------
@@ -784,9 +781,9 @@ def get_usage(
     profile: Optional[str] = Query(None, description="Hermes profile name; omit for this server's own"),
     refresh: bool = Query(False),
 ) -> dict[str, Any]:
-    home, resolved, error = _resolve_profile(profile)
+    home, resolved, error, status = _resolve_profile(profile)
     if error:
-        raise HTTPException(status_code=404, detail=error)
+        raise HTTPException(status_code=status, detail=error)
     key = f"profile={resolved or ''}"
     now = time.time()
     with _cache_lock:

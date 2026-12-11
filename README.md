@@ -88,7 +88,8 @@ for p in <profile-a> <profile-b>; do
 done
 ```
 
-Relaunch the app (or restart the gateway) after enabling.
+Relaunch the app (or restart the gateway) after enabling. A profile that has not enabled the
+plugin is not listed in the picker, and the backend also refuses it (403) if a request reaches it.
 
 ## Profiles
 

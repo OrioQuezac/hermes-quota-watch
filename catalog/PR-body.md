@@ -1,6 +1,6 @@
 # Add quota-watch to the plugin catalog
 
-Adds one file, `plugin-catalog/quota-watch.yaml`, pinned to the `v2.0.0` release commit of
+Adds one file, `plugin-catalog/quota-watch.yaml`, pinned to the `v2.0.1` release commit of
 https://github.com/OrioQuezac/hermes-quota-watch.
 
 ## What the plugin does
@@ -37,12 +37,12 @@ ai-usage-tracker is listed, but its author has not answered a PR or an issue sin
 - a redesigned page: colours by remaining quota, pin to choose the chip's provider, profile
   picker limited to profiles where the plugin is enabled.
 
-Full list: `CHANGELOG.md` (2.0.0).
+Full list: `CHANGELOG.md` (2.0.0, 2.0.1).
 
 ## Checklist
 
 - [x] Owner-submitted (`OrioQuezac` owns the repository)
-- [x] Public repository, released (tag `v2.0.0`), full 40-hex SHA pinned
+- [x] Public repository, released (tag `v2.0.1`), full 40-hex SHA pinned
 - [x] Capabilities: none (no tools, hooks or middleware), `requires_env: []`
 - [x] `hermes plugins validate` passes
 - [x] `python3 scripts/validate_plugin_catalog.py plugin-catalog/quota-watch.yaml` passes

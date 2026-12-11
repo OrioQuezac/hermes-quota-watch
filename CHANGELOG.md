@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-11
+
+### Fixed
+
+- The backend now refuses (403) a profile that has not enabled Quota Watch, so its credentials
+  are never used without its opt-in (previously only the picker hid such profiles).
+- The enabled-profile check reads `config.yaml` through Hermes' own YAML loader (PyYAML is not
+  shipped), so other enabled profiles now appear in the picker.
+
 ## [2.0.0] - 2026-12-10
 
 ### Changed
