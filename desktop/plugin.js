@@ -527,6 +527,8 @@ function ProfilePicker({ profiles, value, onSelect }) {
 function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status, hiddenCount, showHidden, setShowHidden }) {
   return jsxs('div', {
     className: 'flex flex-wrap items-center gap-3',
+    // Windows/Linux: Hermes draws the window buttons over the top-right corner of the page.
+    style: { marginTop: 'calc(var(--window-native-top, 0px) + 0.25rem)' },
     children: [
       jsx('span', { className: 'text-[0.9375rem] font-semibold', children: 'Quota Watch' }),
       jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: status || '' }),
