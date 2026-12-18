@@ -664,6 +664,13 @@ def _configured_providers() -> set[str]:
             from hermes_cli.auth import get_provider_auth_state
 
             state = get_provider_auth_state(provider)
+            # Claude Code manages its own login, which may not be recorded in Hermes.
+            if not state and provider == "claude-subscription-directsdk-experimental":
+                from providers import get_provider_profile
+
+                profile = get_provider_profile(provider)
+                if profile is not None:
+                    state, _ = profile.external_auth_evidence() or (False, None)
         except Exception:  # noqa: BLE001
             state = None
         if state:
