@@ -3,7 +3,8 @@
 *Quota Watch shows how much is left on every AI subscription Hermes can route to.*
 
 Quota Watch is a Hermes plugin that shows the live **subscription quota** of every AI provider
-Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip and a per-profile picker.
+Hermes can route to: a page (sidebar → *Quota Watch*), a status-bar chip and a profile picker
+with an **All profiles** option.
 
 - **Page.** One header line (`<profile> · N tracked · updated HH:MM`, in the profile's
   timezone) with the Hidden toggle, profile picker and Refresh. Each provider with at least one
@@ -95,7 +96,14 @@ plugin is not listed in the picker, and the backend also refuses it (403) if a r
 
 The header picker lists **every profile on this machine where the plugin is enabled**
 (`plugins.enabled` contains `quota-watch`; the picker is hidden when only one qualifies) and
-probes the selected one:
+probes the selected one.
+
+Choosing **All profiles** stacks the profiles the plugin is enabled for on one page, each in its
+own section with its own name and its own quota rows. It **does not combine, sum or average the
+percentages**: two sections do not mean two independent quotas — if two profiles resolve to the
+same provider account they show that one account's quota twice. A profile whose probes fail shows
+the error in its own section only; the others keep rendering. The single-profile view and the
+status-bar chip are unchanged, and the chip still follows the last single profile selected.
 ``GET /usage?profile=<name>`` runs the quota probes with that profile's `HERMES_HOME`
 bound through `hermes_constants`' context-local override, and the profile's whole scope
 (home + secrets) bound with `bind_profile_scope`, so credentials, `auth.json` and `.env`

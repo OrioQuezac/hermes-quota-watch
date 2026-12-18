@@ -41,7 +41,17 @@ const REFRESH_CHIP_MS = 300_000
 
 let rest = null
 let storage = null
-let pendingRefresh = false
+
+// Per-profile pending refresh flags. A single global boolean would be consumed
+// by whichever profile's query ran first, so a refresh of two profiles would
+// only refresh one of them (and could leak refresh=1 onto an unrelated query).
+const pendingRefreshes = new Set()
+
+// At most two `/usage` reads in flight at once; extra profiles wait in FIFO order.
+const MAX_CONCURRENT_USAGE = 2
+let activeUsageReads = 0
+const queuedUsageReads = []
+const inflightUsage = new Map()
 
 // Providers the user has hidden — plugin-scoped, shared by page and chip.
 const HIDDEN_KEY = 'hidden-providers-v1'
@@ -51,6 +61,11 @@ const $hidden = atom([])
 // "whatever this backend runs as".
 const PROFILE_KEY = 'selected-profile-v1'
 const $profile = atom('')
+
+// "All profiles" view. In-memory only: a fresh session always starts on the
+// single-profile view. The picker value is a sentinel that cannot be a profile.
+const ALL_PROFILES = '__all__'
+const $allProfiles = atom(false)
 
 // Which provider the status-bar chip watches. Empty = AUTO: the worst remaining
 // window across every visible provider (the historical default). A provider id
@@ -99,6 +114,41 @@ function selectProfile(name) {
   } catch {
     /* in-memory selection still works for this session */
   }
+}
+
+function selectAllProfiles(on) {
+  $allProfiles.set(Boolean(on))
+}
+
+// Picker selection: "All profiles" only flips the view; the last single profile
+// ($profile) stays untouched so the status-bar chip keeps following it.
+function selectFromPicker(value) {
+  if (value === ALL_PROFILES) {
+    selectAllProfiles(true)
+    return
+  }
+  selectAllProfiles(false)
+  selectProfile(value)
+}
+
+function profileQueryFor(row, selected) {
+  // The server profile follows the same `/usage` vs `/usage?profile=<name>` key
+  // its single view / chip already uses, so the shared query is not duplicated.
+  return row?.is_server && !selected ? '' : String(row?.name || '')
+}
+
+function usageKey(profile) {
+  return profile || 'server'
+}
+
+function markUsageRefresh(key) {
+  pendingRefreshes.add(key)
+}
+
+function consumeUsageRefresh(key) {
+  const had = pendingRefreshes.has(key)
+  pendingRefreshes.delete(key)
+  return had
 }
 
 // ---------------------------------------------------------------- formatters
@@ -260,6 +310,7 @@ function useProfiles() {
  */
 function useProfileSelection() {
   const stored = useValue($profile)
+  const allRequested = useValue($allProfiles)
   const { data } = useProfiles()
   const rows = Array.isArray(data?.profiles) ? data.profiles : null
   const enabled = rows ? rows.filter(row => row.plugin_enabled !== false) : []
@@ -268,17 +319,67 @@ function useProfileSelection() {
   useEffect(() => {
     if (invalid) selectProfile('')
   }, [invalid])
-  return { selected: invalid ? '' : stored, enabled, server }
+  // The All view needs at least two enabled profiles; with fewer, fall back to
+  // the normal single-profile view (and never query anything disabled).
+  useEffect(() => {
+    if (allRequested && rows && enabled.length < 2) selectAllProfiles(false)
+  }, [allRequested, rows, enabled.length])
+  const allActive = Boolean(allRequested && enabled.length >= 2)
+  return { selected: invalid ? '' : stored, enabled, server, allActive }
+}
+
+function runUsageRead(task) {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeUsageReads += 1
+      let pending
+      try {
+        pending = Promise.resolve(task())
+      } catch (error) {
+        pending = Promise.reject(error)
+      }
+      const release = () => {
+        activeUsageReads -= 1
+        const next = queuedUsageReads.shift()
+        if (next) next()
+      }
+      pending.then(
+        value => {
+          release()
+          resolve(value)
+        },
+        error => {
+          release()
+          reject(error)
+        }
+      )
+    }
+    if (activeUsageReads < MAX_CONCURRENT_USAGE) start()
+    else queuedUsageReads.push(start)
+  })
+}
+
+/** One `/usage` read per profile at a time: identical concurrent reads share the
+ *  in-flight promise, the refresh flag is consumed only by that profile, and the
+ *  queue caps concurrent backend reads at MAX_CONCURRENT_USAGE. */
+function fetchUsage(profile) {
+  const key = usageKey(profile)
+  const inflight = inflightUsage.get(key)
+  if (inflight) return inflight
+  const refresh = consumeUsageRefresh(key)
+  let request
+  request = runUsageRead(() => rest(usagePath(profile, refresh))).finally(() => {
+    if (inflightUsage.get(key) === request) inflightUsage.delete(key)
+  })
+  inflightUsage.set(key, request)
+  return request
 }
 
 function useUsage(profile, intervalMs) {
+  const key = usageKey(profile)
   return useQuery({
-    queryKey: ['quota-watch', 'usage', profile || 'server'],
-    queryFn: () => {
-      const refresh = pendingRefresh
-      pendingRefresh = false
-      return rest(usagePath(profile, refresh))
-    },
+    queryKey: ['quota-watch', 'usage', key],
+    queryFn: () => fetchUsage(profile),
     refetchInterval: intervalMs,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
@@ -288,7 +389,7 @@ function useUsage(profile, intervalMs) {
     // loading state rather than the previous profile's quota under the new name (TanStack v5
     // passes the previous query as the second argument).
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey?.[2] === (profile || 'server') ? previous : undefined
+      previousQuery?.queryKey?.[2] === key ? previous : undefined
   })
 }
 
@@ -518,13 +619,17 @@ function ProfilePicker({ profiles, value, onSelect }) {
         children: jsx(SelectValue, { placeholder: 'profile…' })
       }),
       jsx(SelectContent, {
-        children: profiles.map(row => jsx(SelectItem, { value: row.name, children: profileLabel(row) }, row.name))
+        children: [
+          // Only offered when there are two or more enabled profiles (picker hidden otherwise).
+          jsx(SelectItem, { value: ALL_PROFILES, children: 'All profiles' }, ALL_PROFILES),
+          ...profiles.map(row => jsx(SelectItem, { value: row.name, children: profileLabel(row) }, row.name))
+        ]
       })
     ]
   })
 }
 
-function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status, hiddenCount, showHidden, setShowHidden }) {
+function PageHeader({ profiles, profile, setProfile, isFetching, onRefresh, status, hiddenCount, showHidden, setShowHidden }) {
   return jsxs('div', {
     className: 'flex flex-wrap items-center gap-3',
     // Windows/Linux: Hermes draws the window buttons over the top-right corner of the page.
@@ -562,8 +667,7 @@ function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status
         variant: 'secondary',
         onClick: () => {
           haptic('tap')
-          pendingRefresh = true
-          refetch()
+          onRefresh()
         },
         disabled: isFetching,
         children: [jsx(Codicon, { name: 'refresh' }), jsx('span', { children: isFetching ? 'Refreshing…' : 'Refresh' })]
@@ -572,13 +676,57 @@ function PageHeader({ profiles, profile, setProfile, isFetching, refetch, status
   })
 }
 
-function UsagePage() {
-  const [showHidden, setShowHidden] = useState(false)
-  const hiddenIds = useValue($hidden)
-  const { selected, enabled: profiles, server } = useProfileSelection()
-  const { data, error, isFetching, refetch } = useUsage(selected, REFRESH_PAGE_MS)
+function providerListNodes({ providers, hiddenIds, chipProvider, tz, showHidden }) {
+  const visible = providers.filter(provider => !hiddenIds.includes(provider.id))
+  const hiddenProviders = providers.filter(provider => hiddenIds.includes(provider.id))
+  // Hidden providers keep their normal place (dimmed) while the toggle is on.
+  const listed = showHidden ? providers : visible
+  const tracked = listed.filter(isTracked)
+  const untracked = listed.filter(provider => !isTracked(provider))
+  const isHiddenId = provider => hiddenIds.includes(provider.id)
+  return [
+    tracked.length
+      ? jsx('div', {
+          className: 'grid gap-3',
+          style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))' },
+          children: tracked.map(provider =>
+            jsx(ProviderCard, {
+              provider,
+              isHidden: isHiddenId(provider),
+              pinned: !isHiddenId(provider) && chipProvider === provider.id,
+              tz
+            }, provider.id)
+          )
+        }, 'tracked')
+      : null,
+    untracked.length
+      ? jsxs('div', {
+          className: 'flex flex-col',
+          children: [
+            jsx('div', {
+              className: 'mb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-(--ui-text-quaternary)',
+              children: 'No live quota'
+            }),
+            untracked.map(provider =>
+              jsx(NoQuotaRow, { provider, isHidden: isHiddenId(provider) }, provider.id)
+            )
+          ]
+        }, 'untracked')
+      : null,
+    listed.length === 0
+      ? jsx(EmptyState, {
+          title: providers.length ? 'Every provider is hidden' : 'No providers to show',
+          description: providers.length
+            ? `Use "Hidden ${hiddenProviders.length}" above to bring them back.`
+            : 'This profile has no provider credentials and no recent usage.'
+        }, 'empty')
+      : null
+  ].filter(Boolean)
+}
 
-  const chipProvider = useValue($chipProvider)
+function SingleUsagePage({ selected, profiles, server, hiddenIds, showHidden, setShowHidden, chipProvider }) {
+  const queryProfile = selected
+  const { data, error, isFetching, refetch } = useUsage(queryProfile, REFRESH_PAGE_MS)
   const tz = data?.timezone || ''
   const shownProfile = selected || server?.name || data?.profile || ''
   const allProviders = data?.providers || []
@@ -597,9 +745,12 @@ function UsagePage() {
   const header = jsx(PageHeader, {
     profiles,
     profile: shownProfile,
-    setProfile: selectProfile,
+    setProfile: selectFromPicker,
     isFetching,
-    refetch,
+    onRefresh: () => {
+      markUsageRefresh(usageKey(queryProfile))
+      refetch()
+    },
     hiddenCount: hiddenIds.length,
     showHidden,
     setShowHidden,
@@ -643,14 +794,6 @@ function UsagePage() {
   }
 
   const providers = allProviders
-  const visible = providers.filter(provider => !hiddenIds.includes(provider.id))
-  const hiddenProviders = providers.filter(provider => hiddenIds.includes(provider.id))
-  // Hidden providers keep their normal place (dimmed) while the toggle is on.
-  const listed = showHidden ? providers : visible
-  const tracked = listed.filter(isTracked)
-  const untracked = listed.filter(provider => !isTracked(provider))
-  const isHiddenId = provider => hiddenIds.includes(provider.id)
-
   return jsxs(ScrollArea, {
     className: 'h-full',
     children: jsxs('div', {
@@ -672,42 +815,7 @@ function UsagePage() {
               className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
               children: 'This backend is running an older copy of the plugin (no per-profile data), so the profile picker is hidden — quit and relaunch the Hermes desktop app to load the current backend.'
             }),
-        tracked.length
-          ? jsx('div', {
-              className: 'grid gap-3',
-              style: { gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' },
-              children: tracked.map(provider =>
-                jsx(ProviderCard, {
-                  provider,
-                  isHidden: isHiddenId(provider),
-                  pinned: !isHiddenId(provider) && chipProvider === provider.id,
-                  tz
-                }, provider.id)
-              )
-            })
-          : null,
-        untracked.length
-          ? jsxs('div', {
-              className: 'flex flex-col',
-              children: [
-                jsx('div', {
-                  className: 'mb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-(--ui-text-quaternary)',
-                  children: 'No live quota'
-                }),
-                untracked.map(provider =>
-                  jsx(NoQuotaRow, { provider, isHidden: isHiddenId(provider) }, provider.id)
-                )
-              ]
-            })
-          : null,
-        listed.length === 0
-          ? jsx(EmptyState, {
-              title: providers.length ? 'Every provider is hidden' : 'No providers to show',
-              description: providers.length
-                ? `Use "Hidden ${hiddenProviders.length}" above to bring them back.`
-                : 'This profile has no provider credentials and no recent usage.'
-            })
-          : null,
+        ...providerListNodes({ providers, hiddenIds, chipProvider, tz, showHidden }),
         jsx('div', {
           className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
           children: 'Pin a card to choose the status-bar provider; ✕ hides a provider.'
@@ -717,11 +825,148 @@ function UsagePage() {
   })
 }
 
+function ProfileUsagePane({ row, selected, hiddenIds, showHidden, chipProvider, refetchers }) {
+  const queryProfile = profileQueryFor(row, selected)
+  const { data, error, isFetching, refetch } = useUsage(queryProfile, REFRESH_PAGE_MS)
+  useEffect(() => {
+    refetchers.set(row.name, refetch)
+    return () => {
+      if (refetchers.get(row.name) === refetch) refetchers.delete(row.name)
+    }
+  }, [row.name, refetchers, refetch])
+
+  const tz = data?.timezone || ''
+  const allProviders = data?.providers || []
+  const trackedCount = allProviders.filter(provider => !hiddenIds.includes(provider.id) && isTracked(provider)).length
+  const updated = fmtClock(data?.generated_at, tz)
+  const name = profileLabel(row)
+  const status = data
+    ? [
+        name,
+        `${trackedCount} tracked`,
+        updated ? `updated ${updated}` : null,
+        error ? 'refresh failed' : isFetching ? 'refreshing…' : null
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : [name, error ? 'could not load' : 'loading…'].join(' · ')
+
+  const body = []
+  if (error && !data) {
+    body.push(jsx(ErrorState, {
+      title: `Could not load ${row.name}`,
+      description: row.is_server
+        ? 'Could not load quota data. Check that the Hermes backend is running, then retry.'
+        : `Could not load quota data for "${row.name}". If the plugin was just disabled there, re-enable it with \`hermes --profile ${row.name} plugins enable quota-watch\`.`,
+      children: jsx(Button, { variant: 'secondary', onClick: () => refetch(), children: 'Retry' })
+    }, 'error'))
+  } else if (!data) {
+    body.push(jsx(Skeleton, { className: 'h-6 w-48' }, 's1'))
+    body.push(jsx(Skeleton, { className: 'h-24 w-full' }, 's2'))
+  } else {
+    if (error) {
+      body.push(jsx('div', {
+        className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+        children: `Showing the last good response for ${row.name} — refresh failed.`
+      }, 'stale'))
+    }
+    body.push(...providerListNodes({ providers: allProviders, hiddenIds, chipProvider, tz, showHidden }))
+  }
+
+  return jsxs('section', {
+    'data-profile': row.name,
+    'aria-label': `${row.name} quota`,
+    className: 'flex flex-col gap-3 rounded-[10px] border border-(--ui-stroke-secondary) p-3',
+    style: { background: 'var(--ui-bg-card)' },
+    children: [
+      jsx('div', {
+        className: 'text-xs font-medium text-(--ui-text-tertiary)',
+        children: status
+      }),
+      ...body
+    ]
+  })
+}
+
+function AllProfilesPage({ profiles, server, selected, hiddenIds, showHidden, setShowHidden, chipProvider }) {
+  const refetchers = new Map()
+  const refreshAll = () => {
+    for (const row of profiles) markUsageRefresh(usageKey(profileQueryFor(row, selected)))
+    refetchers.forEach(refetch => refetch())
+  }
+  const header = jsx(PageHeader, {
+    profiles,
+    profile: ALL_PROFILES,
+    setProfile: selectFromPicker,
+    isFetching: false,
+    onRefresh: refreshAll,
+    hiddenCount: hiddenIds.length,
+    showHidden,
+    setShowHidden,
+    status: `All profiles · ${profiles.length} profiles`
+  })
+  const lastSingle = selected || server?.name || ''
+  return jsxs(ScrollArea, {
+    className: 'h-full',
+    children: jsxs('div', {
+      className: 'flex flex-col gap-4 p-4',
+      children: [
+        header,
+        ...profiles.map(row =>
+          jsx(ProfileUsagePane, {
+            row,
+            selected,
+            hiddenIds,
+            showHidden,
+            chipProvider,
+            refetchers
+          }, row.name)
+        ),
+        jsx('div', {
+          className: 'text-[0.6875rem] text-(--ui-text-quaternary)',
+          children: `Pin a card to choose the status-bar provider; ✕ hides a provider.${lastSingle ? ` Status bar follows ${lastSingle}.` : ''}`
+        })
+      ]
+    })
+  })
+}
+
+function UsagePage() {
+  const [showHidden, setShowHidden] = useState(false)
+  const hiddenIds = useValue($hidden)
+  const { selected, enabled: profiles, server, allActive } = useProfileSelection()
+  const chipProvider = useValue($chipProvider)
+
+  if (allActive) {
+    return jsx(AllProfilesPage, {
+      profiles,
+      server,
+      selected,
+      hiddenIds,
+      showHidden,
+      setShowHidden,
+      chipProvider
+    })
+  }
+  return jsx(SingleUsagePage, {
+    selected,
+    profiles,
+    server,
+    hiddenIds,
+    showHidden,
+    setShowHidden,
+    chipProvider
+  })
+}
+
 function UsageChip() {
   const hiddenIds = useValue($hidden)
   const { selected } = useProfileSelection()
   const pinnedId = useValue($chipProvider)
-  const { data, error } = useUsage(selected, REFRESH_CHIP_MS)
+  // The chip always follows the last single profile ($profile); selecting the
+  // All view leaves it on that profile instead of aggregating everything.
+  const queryProfile = selected
+  const { data, error } = useUsage(queryProfile, REFRESH_CHIP_MS)
 
   // A pin only wins while it resolves to a visible provider with a numeric
   // window; hidden, absent for this profile, or quota-less falls back to AUTO
