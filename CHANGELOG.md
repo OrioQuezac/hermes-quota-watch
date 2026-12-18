@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The profile picker and Refresh button no longer sit under the window controls on Linux and
+  Windows.
+
 ## [2.0.1] - 2026-12-11
 
 ### Fixed
