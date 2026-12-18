@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The profile picker gains an **All profiles** option: it shows every profile where Quota Watch is
+  enabled on one page, one section per profile, without combining or averaging their percentages.
+
 ### Fixed
 
 - The profile picker and Refresh button no longer sit under the window controls on Linux and
